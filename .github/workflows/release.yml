@@ -42,13 +42,13 @@ jobs:
         run: |
           New-Item -ItemType Directory stage | Out-Null
           Copy-Item IPWatch.exe, README.md, README.en.md, LICENSE stage/
-          Compress-Archive -Path stage\* -DestinationPath "IPWatch-${{ github.event.release.tag_name }}-windows-amd64.zip"
+          Compress-Archive -Path stage\* -DestinationPath "IPWatch-windows-amd64.zip"
 
       - name: 上传到 Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}
-          files: IPWatch-*-windows-amd64.zip
+          files: IPWatch-windows-amd64.zip
           fail_on_unmatched_files: true
 
   macos:
@@ -89,16 +89,16 @@ jobs:
           VERSION="${VERSION#v}"
           chmod +x packaging/macos/build-app.sh
           ./packaging/macos/build-app.sh ./ipwatch "$VERSION" dist
-          # 把说明文档一起塞进包里
-          cp README.md README.en.md LICENSE dist/
+          # ditto 出来的 zip 里已经带了 .app，这里再把说明文档补进去（zip 会追加条目）
           cd dist
-          zip -r -X "IPWatch-${VERSION}-macos-universal.zip" README.md README.en.md LICENSE
+          zip -X "IPWatch-macos-universal.zip" README.md README.en.md LICENSE
+          unzip -l "IPWatch-macos-universal.zip" | head -20
 
       - name: 上传到 Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}
-          files: dist/IPWatch-*-macos-universal.zip
+          files: dist/IPWatch-macos-universal.zip
           fail_on_unmatched_files: true
 
   linux:
@@ -128,11 +128,11 @@ jobs:
           mkdir -p stage
           cp ipwatch README.md README.en.md LICENSE stage/
           cd stage
-          zip -r "../IPWatch-${{ github.event.release.tag_name }}-linux-amd64.zip" .
+          zip -r "../IPWatch-linux-amd64.zip" .
 
       - name: 上传到 Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}
-          files: IPWatch-*-linux-amd64.zip
+          files: IPWatch-linux-amd64.zip
           fail_on_unmatched_files: true

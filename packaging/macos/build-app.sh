@@ -41,7 +41,7 @@ rm -rf "$ICONSET"
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP" || true
 
-ZIP="$OUTDIR/IPWatch-${VERSION}-macos-universal.zip"
+ZIP="$OUTDIR/IPWatch-macos-universal.zip"
 rm -f "$ZIP"
 # ditto 保留资源叉、权限和签名；zip 命令会破坏 .app
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
