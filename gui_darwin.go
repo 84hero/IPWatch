@@ -117,7 +117,7 @@ func buildWindow() {
 
 // applyWindowTheme 把背景色和深浅色外观套到窗口上（主题切换时也走这里）
 func applyWindowTheme() {
-	if du.win == 0 {
+	if du.win == nil {
 		return
 	}
 	C.ipw_set_obj(du.win, sel("setBackgroundColor:"), ipwColor(curPalette().BG, 1))
@@ -298,14 +298,14 @@ func buildStatusMenu() {
 	addItem(T("tray.reset"), "onResetAsk:", -1, false)
 	addItem(T("tray.quit"), "onQuit:", -1, false)
 
-	if du.statusItem != 0 {
+	if du.statusItem != nil {
 		C.ipw_set_obj(du.statusItem, sel("setMenu:"), menu)
 	}
 }
 
 // applyThemeColors 换主题后重建界面（macOS 侧控件颜色都在创建时给定）
 func applyThemeColors() {
-	if du.win != 0 {
+	if du.win != nil {
 		rebuildUI()
 	}
 }
