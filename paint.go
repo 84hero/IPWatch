@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"strconv"
 	"time"
 	"unsafe"
@@ -33,9 +32,9 @@ func measure(font uintptr, s string) int32 {
 
 func (a *App) statusText() string {
 	if a.busy {
-		return "正在查询公网 IP…"
+		return T("top.status_busy")
 	}
-	return fmt.Sprintf("每 %ds 自动检测 · 下次 %ds", a.interval, a.countdown)
+	return Tf("top.status_tick", a.interval, a.countdown)
 }
 
 func (a *App) layout() {
@@ -56,7 +55,7 @@ func (a *App) layout() {
 		statusX = pad + S(300)
 	}
 	a.statusX = statusX
-	secW := measure(a.fLabel, "秒")
+	secW := measure(a.fLabel, T("unit.second"))
 	a.secX = statusX - S(14) - secW
 	plusRight := a.secX - S(6)
 	a.plusRect = rectT{plusRight - S(18), S(14), plusRight, S(14) + boxH}
@@ -116,7 +115,7 @@ func (a *App) paint(hdc uintptr) {
 	a.text(mem, a.fTitle, colMuted, pad, S(12), "IPWATCH")
 
 	// 间隔控件：检测间隔 [ − 15 + ] 秒   每 15s 自动检测 · 下次 15s
-	lbl := "检测间隔"
+	lbl := T("top.interval")
 	lblW := a.textW(mem, a.fLabel, lbl)
 	a.text(mem, a.fLabel, colMuted, a.minusRect.left-S(8)-lblW, S(19), lbl)
 
@@ -143,7 +142,7 @@ func (a *App) paint(hdc uintptr) {
 	vw := a.textW(mem, a.fVal, valStr)
 	boxInner := a.boxRect.right - a.boxRect.left
 	a.text(mem, a.fVal, colFG, a.boxRect.left+(boxInner-vw)/2, S(17), valStr)
-	a.text(mem, a.fLabel, colMuted, a.secX, S(19), "秒")
+	a.text(mem, a.fLabel, colMuted, a.secX, S(19), T("unit.second"))
 
 	a.text(mem, a.fLabel, colMuted, a.statusX, S(19), a.statusText())
 
@@ -173,13 +172,13 @@ func (a *App) paint(hdc uintptr) {
 		a.text(mem, a.fBadge, fg, br.left+S(12), br.top+S(4), badgeText)
 		a.text(mem, a.fLabel, colMuted, br.right+S(12), S(133), sub)
 	} else if a.last != nil && a.last.Err != "" {
-		badgeText := "● 检测失败"
+		badgeText := "● " + T("badge.fail")
 		br := rectT{pad + S(20), S(126), pad + S(20) + S(120), S(126) + S(30)}
 		fillRound(mem, br, S(6), colRedB)
 		a.text(mem, a.fBadge, colRed, br.left+S(12), br.top+S(4), badgeText)
-		a.text(mem, a.fLabel, colMuted, br.right+S(12), S(133), "换个网络或稍后再试")
+		a.text(mem, a.fLabel, colMuted, br.right+S(12), S(133), T("badge.fail_hint"))
 	} else {
-		badgeText := "等待检测"
+		badgeText := T("badge.waiting")
 		br := rectT{pad + S(20), S(126), pad + S(20) + S(96), S(126) + S(30)}
 		fillRound(mem, br, S(6), colLine)
 		a.text(mem, a.fBadge, colMuted, br.left+S(12), br.top+S(4), badgeText)
@@ -190,7 +189,7 @@ func (a *App) paint(hdc uintptr) {
 	ch := S(96)
 	gap := S(8)
 	cw := (innerW - gap*2) / 3
-	titles := []string{"本次使用时长", "首次检测", "归属"}
+	titles := []string{T("card.use"), T("card.first"), T("card.geo")}
 	for i := 0; i < 3; i++ {
 		r := rectT{pad + int32(i)*(cw+gap), top, pad + int32(i)*(cw+gap) + cw, top + ch}
 		fillRound(mem, r, S(10), colCard)
@@ -223,37 +222,46 @@ func (a *App) paint(hdc uintptr) {
 			font = a.fBig
 		}
 		clip := rectT{r.left + S(4), r.top + S(30), r.right - S(8), r.bottom - S(6)}
+		// 英文 / 日文 / 韩文的归属地名更长：依次换小一号字体，尽量不截断
+		if i > 0 {
+			for _, cand := range []uintptr{a.fVal, a.fRow, a.fLabel} {
+				font = cand
+				if a.textW(mem, cand, val) <= clip.right-clip.left {
+					break
+				}
+			}
+		}
 		a.textClip(mem, font, colFG, clip, r.left+S(14), r.top+S(40), val)
 	}
 
 	// ---- 两行说明
 	my := top + ch + S(18)
 	if a.last != nil && a.last.Err == "" {
-		l1 := fmt.Sprintf("上次检测 %s · %d/%d 个源一致 · 只跟踪 IPv4",
-			fmtTimeOnly(a.last.TS), a.last.Agree, a.last.OK)
+		l1 := Tf("top.sources_agree", fmtTimeOnly(a.last.TS), a.last.Agree, a.last.OK) +
+			" · " + T("top.only_ipv4")
 		a.text(mem, a.fLabel, colMuted, pad, my, l1)
-		l2 := fmt.Sprintf("%d 个不同 IP · %d 段记录", a.last.TotalIPs, a.last.TotalSess)
+		l2 := countsText(a.last.TotalIPs, a.last.TotalSess)
 		if a.last.Checks > 1 {
-			l2 += fmt.Sprintf(" · 第 %d 次观测", a.last.Checks)
+			l2 += Tf("hist.observed", a.last.Checks)
 		}
 		a.text(mem, a.fLabel, colDim, pad, my+S(20), l2)
 	} else if a.last != nil && a.last.Err != "" {
-		a.text(mem, a.fLabel, colRed, pad, my, a.last.Err)
+		a.text(mem, a.fLabel, colRed, pad, my, T("err.detect"))
 		a.text(mem, a.fLabel, colDim, pad, my+S(20), a.last.ErrDetail)
 	}
 
 	// ---- 历史表
 	ty := my + S(48)
-	a.text(mem, a.fLabel, colMuted, pad, ty, "最近记录")
+	a.text(mem, a.fLabel, colMuted, pad, ty, T("hist.title"))
 	headY := ty + S(22)
 	colIP := pad
 	colState := pad + S(178)
 	colDur := pad + S(310)
 	colWhen := pad + S(440)
-	a.text(mem, a.fLabel, colMuted, colIP, headY, "IP")
-	a.text(mem, a.fLabel, colMuted, colState, headY, "状态")
-	a.text(mem, a.fLabel, colMuted, colDur, headY, "使用时长")
-	a.text(mem, a.fLabel, colMuted, colWhen, headY, "起止时间")
+	a.text(mem, a.fLabel, colMuted, colIP, headY, T("hist.col_ip"))
+	a.text(mem, a.fLabel, colMuted, colState, headY, T("hist.col_state"))
+	a.text(mem, a.fLabel, colMuted, colDur, headY, T("hist.col_dur"))
+	a.text(mem, a.fLabel, colMuted, colWhen, headY, T("hist.col_when"))
 
 	rowY := headY + S(22)
 	maxRows := int((a.btnRect[0].top - S(16) - rowY) / S(26))
@@ -262,9 +270,9 @@ func (a *App) paint(hdc uintptr) {
 	}
 	for i, row := range history(maxRows) {
 		y := rowY + int32(i)*S(26)
-		state, color := "仅此一次", colGreen
+		state, color := T("hist.once"), colGreen
 		if row.Count > 1 {
-			state, color = fmt.Sprintf("用过 · 第 %d 次", row.Count), colRed
+			state, color = Tf("hist.used", row.Count), colRed
 		}
 		a.text(mem, a.fRow, colFG, colIP, y, row.IP)
 		a.text(mem, a.fRow, color, colState, y, state)
@@ -274,18 +282,18 @@ func (a *App) paint(hdc uintptr) {
 	}
 
 	// ---- 按钮
-	labels := []string{"立即检测", "复制 IP", "打开数据目录"}
+	labels := []string{T("btn.detect"), T("btn.copy"), T("btn.open")}
 	for i, lab := range labels {
 		r := a.btnRect[i]
 		bg, fg := colLine, colFG
 		if i == 0 {
-			bg, fg = colAccent, rgb(0x0b, 0x11, 0x18)
+			bg, fg = colAccent, colAccentFG
 		}
 		if a.hover == i {
 			if i == 0 {
-				bg = rgb(0x6b, 0xb4, 0xff)
+				bg = colAccentHover
 			} else {
-				bg = rgb(0x2d, 0x35, 0x43)
+				bg = colHover
 			}
 		}
 		fillRound(mem, r, S(6), bg)
@@ -315,11 +323,11 @@ func (a *App) paintAsk(hdc uintptr) {
 	strokeRect(hdc, a.askPanel, colLine, 1)
 
 	px := a.askPanel.left
-	a.text(hdc, a.fBadge, colFG, px+S(20), a.askPanel.top+S(18), "关闭 IPWatch？")
+	a.text(hdc, a.fBadge, colFG, px+S(20), a.askPanel.top+S(18), T("ask.title"))
 	a.text(hdc, a.fLabel, colMuted, px+S(20), a.askPanel.top+S(56),
-		fmt.Sprintf("收进托盘：继续每 %ds 检测，随时从托盘唤回窗口。", a.interval))
-	a.text(hdc, a.fLabel, colMuted, px+S(20), a.askPanel.top+S(80), "直接退出：停止监控（历史记录会保留）。")
-	a.text(hdc, a.fLabel, colDim, px+S(20), a.askPanel.top+S(116), "记住这次选择，以后不再询问（托盘菜单可重置）。")
+		Tf("ask.line1", a.interval))
+	a.text(hdc, a.fLabel, colMuted, px+S(20), a.askPanel.top+S(80), T("ask.line2"))
+	a.text(hdc, a.fLabel, colDim, px+S(20), a.askPanel.top+S(116), T("ask.remember"))
 
 	// 关闭小叉
 	xw := a.textW(hdc, a.fBtn, "✕")
@@ -327,12 +335,12 @@ func (a *App) paintAsk(hdc uintptr) {
 		a.askX.top+(a.askX.bottom-a.askX.top-S(16))/2, "✕")
 
 	// 收进托盘（主按钮）
-	bg, fg := colAccent, rgb(0x0b, 0x11, 0x18)
+	bg, fg := colAccent, colAccentFG
 	if a.askHover == 1 {
-		bg = rgb(0x6b, 0xb4, 0xff)
+		bg = colAccentHover
 	}
 	fillRound(hdc, a.askTray, S(6), bg)
-	lbl := "收进托盘"
+	lbl := T("ask.tray")
 	tw := a.textW(hdc, a.fBtn, lbl)
 	a.text(hdc, a.fBtn, fg, a.askTray.left+(a.askTray.right-a.askTray.left-tw)/2,
 		a.askTray.top+(a.askTray.bottom-a.askTray.top-S(17))/2, lbl)
@@ -343,7 +351,7 @@ func (a *App) paintAsk(hdc uintptr) {
 		bg, fg = colRedB, colRed
 	}
 	fillRound(hdc, a.askQuit, S(6), bg)
-	lbl = "退出程序"
+	lbl = T("ask.quit")
 	tw = a.textW(hdc, a.fBtn, lbl)
 	a.text(hdc, a.fBtn, fg, a.askQuit.left+(a.askQuit.right-a.askQuit.left-tw)/2,
 		a.askQuit.top+(a.askQuit.bottom-a.askQuit.top-S(17))/2, lbl)

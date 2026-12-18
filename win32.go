@@ -216,21 +216,44 @@ type minmaxInfo struct {
 
 func rgb(r, g, b uint32) uint32 { return r | g<<8 | b<<16 }
 
+// 颜色由 theme.go 的色板决定，切换主题时统一改写这些变量再重绘
 var (
-	colBG     = rgb(0x0e, 0x10, 0x14)
-	colCard   = rgb(0x17, 0x1a, 0x21)
-	colLine   = rgb(0x24, 0x2a, 0x35)
-	colFG     = rgb(0xe8, 0xec, 0xf3)
-	colMuted  = rgb(0x8b, 0x93, 0xa1)
-	colDim    = rgb(0x6f, 0x7a, 0x8a)
-	colAccent = rgb(0x4e, 0xa1, 0xff)
-	colGreen  = rgb(0x35, 0xd0, 0x7f)
-	colRed    = rgb(0xff, 0x5f, 0x6d)
-	colGreenB = rgb(0x13, 0x30, 0x1f)
-	colRedB   = rgb(0x3a, 0x1d, 0x22)
-
-	colTitleBG    = rgb(0x12, 0x14, 0x1a)
-	colCloseHover = rgb(0xc4, 0x2b, 0x1c)
-	colShadow     = rgb(0x07, 0x08, 0x0b)
-	colDialog     = rgb(0x1e, 0x23, 0x2c)
+	colBG          uint32
+	colCard        uint32
+	colLine        uint32
+	colFG          uint32
+	colMuted       uint32
+	colDim         uint32
+	colAccent      uint32
+	colAccentFG    uint32
+	colAccentHover uint32
+	colHover       uint32
+	colGreen       uint32
+	colRed         uint32
+	colGreenB      uint32
+	colRedB        uint32
+	colTitleBG     uint32
+	colCloseHover  uint32
+	colShadow      uint32
+	colDialog      uint32
 )
+
+// applyPalette 把色板写进上面那组变量（Windows 自绘着色器读它们）
+func applyPalette(p palette) {
+	colBG, colCard, colLine = rgb(p.BG>>16&0xff, p.BG>>8&0xff, p.BG&0xff), rgb(p.Card>>16&0xff, p.Card>>8&0xff, p.Card&0xff), rgb(p.Line>>16&0xff, p.Line>>8&0xff, p.Line&0xff)
+	colFG = rgb(p.FG>>16&0xff, p.FG>>8&0xff, p.FG&0xff)
+	colMuted = rgb(p.Muted>>16&0xff, p.Muted>>8&0xff, p.Muted&0xff)
+	colDim = rgb(p.Dim>>16&0xff, p.Dim>>8&0xff, p.Dim&0xff)
+	colAccent = rgb(p.Accent>>16&0xff, p.Accent>>8&0xff, p.Accent&0xff)
+	colAccentFG = rgb(p.AccentFG>>16&0xff, p.AccentFG>>8&0xff, p.AccentFG&0xff)
+	colAccentHover = rgb(p.AccentHover>>16&0xff, p.AccentHover>>8&0xff, p.AccentHover&0xff)
+	colHover = rgb(p.Hover>>16&0xff, p.Hover>>8&0xff, p.Hover&0xff)
+	colGreen = rgb(p.Green>>16&0xff, p.Green>>8&0xff, p.Green&0xff)
+	colRed = rgb(p.Red>>16&0xff, p.Red>>8&0xff, p.Red&0xff)
+	colGreenB = rgb(p.GreenB>>16&0xff, p.GreenB>>8&0xff, p.GreenB&0xff)
+	colRedB = rgb(p.RedB>>16&0xff, p.RedB>>8&0xff, p.RedB&0xff)
+	colTitleBG = rgb(p.TitleBG>>16&0xff, p.TitleBG>>8&0xff, p.TitleBG&0xff)
+	colCloseHover = rgb(p.CloseHover>>16&0xff, p.CloseHover>>8&0xff, p.CloseHover&0xff)
+	colShadow = rgb(p.Shadow>>16&0xff, p.Shadow>>8&0xff, p.Shadow&0xff)
+	colDialog = rgb(p.Dialog>>16&0xff, p.Dialog>>8&0xff, p.Dialog&0xff)
+}

@@ -42,6 +42,22 @@ void ipw_set_int(void *o, const char *sel, long v) {
 	((void(*)(id, SEL, NSInteger))objc_msgSend)(o, S(sel), (NSInteger)v);
 }
 
+long ipw_get_int(void *o, const char *sel) {
+	return (long)((NSInteger(*)(id, SEL))objc_msgSend)(o, S(sel));
+}
+
+/* 语言 / 主题菜单项用 tag 区分：C 侧记一下最后一次点的是哪一项 */
+static int ipwTag = 0;
+int ipw_last_tag(void) { return ipwTag; }
+
+/* 整个窗口的深浅色外观：让原生按钮、弹窗跟着主题走 */
+void ipw_set_appearance(void *win, int dark) {
+	id cls = C("NSAppearance");
+	id app = ((id(*)(id, SEL, id))objc_msgSend)(cls, S("appearanceNamed:"),
+	    ipw_str(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+	if (app) ipw_set_obj(win, "setAppearance:", app);
+}
+
 void ipw_set_bool(void *o, const char *sel, int v) {
 	((void(*)(id, SEL, signed char))objc_msgSend)(o, S(sel), (signed char)(v ? 1 : 0));
 }
@@ -225,6 +241,9 @@ static void m_quit(id s, SEL c, id a) { (void)s; (void)c; (void)a; ipwEventGo(7)
 static void m_resetask(id s, SEL c, id a) { (void)s; (void)c; (void)a; ipwEventGo(8); }
 static void m_tick(id s, SEL c, id a) { (void)s; (void)c; (void)a; ipwEventGo(9); }
 static void m_interval(id s, SEL c, id a) { (void)s; (void)c; (void)a; ipwEventGo(10); }
+/* 语言 / 主题：先记下菜单项的 tag，再回调 Go（tag 0..3 = 语言，10..12 = 主题） */
+static void m_lang(id s, SEL c, id a) { (void)s; (void)c; ipwTag = (int)ipw_get_int(a, "tag"); ipwEventGo(11); }
+static void m_theme(id s, SEL c, id a) { (void)s; (void)c; ipwTag = (int)ipw_get_int(a, "tag"); ipwEventGo(12); }
 
 static signed char m_shouldclose(id s, SEL c, id a) { (void)s; (void)c; (void)a; return (signed char)ipwShouldCloseGo(); }
 static signed char m_afterclose(id s, SEL c, id a) { (void)s; (void)c; (void)a; return 0; } // 关窗不退出
@@ -243,6 +262,8 @@ int ipw_register_target(void) {
 	class_addMethod(cls, S("onResetAsk:"), (IMP)m_resetask, "v@:@");
 	class_addMethod(cls, S("onTick:"), (IMP)m_tick, "v@:@");
 	class_addMethod(cls, S("onInterval:"), (IMP)m_interval, "v@:@");
+	class_addMethod(cls, S("onLang:"), (IMP)m_lang, "v@:@");
+	class_addMethod(cls, S("onTheme:"), (IMP)m_theme, "v@:@");
 	class_addMethod(cls, S("windowShouldClose:"), (IMP)m_shouldclose, "c@:@");
 	class_addMethod(cls, S("applicationShouldTerminateAfterLastWindowClosed:"), (IMP)m_afterclose, "c@:@");
 	objc_registerClassPair(cls);

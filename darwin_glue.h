@@ -7,6 +7,9 @@ typedef struct {
 	double x, y, w, h;
 } IPWRect;
 
+// Objective-C 对象在 Go 侧的句柄（cgo 只认头文件里的类型，所以必须在这里声明）
+typedef void *ipw_id;
+
 void *ipw_cls(const char *name);
 void *ipw_sel(const char *name);
 void *ipw_msg0(void *o, const char *sel);
@@ -14,6 +17,9 @@ void *ipw_msg1(void *o, const char *sel, void *a);
 void ipw_set_str(void *o, const char *sel, const char *v);
 void ipw_set_dbl(void *o, const char *sel, double v);
 void ipw_set_int(void *o, const char *sel, long v);
+long ipw_get_int(void *o, const char *sel);
+int ipw_last_tag(void);
+void ipw_set_appearance(void *win, int dark);
 void ipw_set_bool(void *o, const char *sel, int v);
 void ipw_set_obj(void *o, const char *sel, void *v);
 void ipw_set_rect(void *o, const char *sel, double x, double y, double w, double h);

@@ -11,9 +11,46 @@ import (
 
 // ---------------------------------------------------------------- 控制台输出
 
+// dispW 估算一段文字占几个终端列（中日韩全角算 2 列，其余算 1 列）
+func dispW(s string) int {
+	w := 0
+	for _, r := range s {
+		switch {
+		case r >= 0x1100 && r <= 0x115F, // 韩文字母
+			r >= 0x2E80 && r <= 0xA4CF, // 中日韩部首、假名、汉字
+			r >= 0xAC00 && r <= 0xD7A3, // 韩文音节
+			r >= 0xF900 && r <= 0xFAFF, // 兼容汉字
+			r >= 0xFE30 && r <= 0xFE6F, // 兼容标点
+			r >= 0xFF00 && r <= 0xFF60, // 全角 ASCII
+			r >= 0xFFE0 && r <= 0xFFE6:
+			w += 2
+		default:
+			w++
+		}
+	}
+	return w
+}
+
+// padLabel 按显示宽度右补空格，让四种语言的行首对齐
+func padLabel(s string, w int) string {
+	n := dispW(s)
+	if n >= w {
+		return s + " "
+	}
+	return s + strings.Repeat(" ", w-n)
+}
+
+// plural 英文单复数（其他语言不会用到）
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
 func printReport(r Result) {
 	if r.Err != "" {
-		fmt.Println("XX " + r.Err)
+		fmt.Println("XX " + T("err.detect"))
 		fmt.Printf("   %s\n", r.ErrDetail)
 		return
 	}
@@ -25,21 +62,29 @@ func printReport(r Result) {
 	line := strings.Repeat("─", 58)
 	dur := fmtDur(r.TS - r.Start)
 	if r.TS-r.Start < 60 {
-		dur = "刚刚开始"
+		dur = T("cli.just_now")
 	}
 	fmt.Println(line)
-	fmt.Printf("  当前公网 IP   %s\n", r.IP)
-	fmt.Printf("  归属          %s\n", geoText(r.Geo))
-	fmt.Printf("  本次使用      %s   首次检测 %s\n", dur, fmtTS(r.Start))
-	fmt.Printf("  检测结果      %s %s  %s\n", tag, key, sub)
+	fmt.Printf("  %s%s\n", padLabel(T("cli.cur_ip"), 14), r.IP)
+	fmt.Printf("  %s%s\n", padLabel(T("cli.geo"), 14), geoText(r.Geo))
+	fmt.Printf("  %s%s   %s %s\n", padLabel(T("cli.session"), 14), dur,
+		padLabel(T("cli.first"), 10), fmtTS(r.Start))
+	fmt.Printf("  %s%s %s  %s\n", padLabel(T("cli.verdict"), 14), tag, key, sub)
 	note := ""
 	if r.Checks > 1 {
-		note += fmt.Sprintf(" · 第 %d 次观测", r.Checks)
+		note += Tf("hist.observed", r.Checks)
 	}
 	if r.GapBefore > 900 && !r.NewSess {
-		note += fmt.Sprintf(" · 程序停跑 %s（期间 IP 未变）", fmtDurShort(r.GapBefore))
+		note += " · " + Tf("dur.probe", fmtDurShort(r.GapBefore))
 	}
-	fmt.Printf("  累计          %d 个不同 IP / %d 段使用记录   %s\n", r.TotalIPs, r.TotalSess, note)
+	var totals string
+	if curLang == langEN {
+		totals = fmt.Sprintf(T("cli.totals_en"), r.TotalIPs, plural(r.TotalIPs, "", "s"),
+			r.TotalSess, plural(r.TotalSess, "", "s"), note)
+	} else {
+		totals = Tf("cli.totals_line", r.TotalIPs, r.TotalSess, note)
+	}
+	fmt.Printf("  %s%s\n", padLabel(T("cli.total"), 14), totals)
 	fmt.Println(line)
 	_ = mark
 }
@@ -49,7 +94,7 @@ func cmdList() {
 	defer storeMu.Unlock()
 	s := store
 	if len(s.Sessions) == 0 {
-		fmt.Println("还没有任何记录。先跑一次 --cli。")
+		fmt.Println(T("cli.no_records"))
 		return
 	}
 	type agg struct {
@@ -78,13 +123,17 @@ func cmdList() {
 		}
 	}
 	sort.Slice(keys, func(i, j int) bool { return m[keys[i]].last > m[keys[j]].last })
-	fmt.Printf("共 %d 个 IP，按最近使用排序：\n", len(keys))
-	fmt.Printf("%-18s%-8s%-18s%s\n", "IP", "次数", "累计时长", "最近区间")
+	if curLang == langEN {
+		fmt.Printf(T("cli.list_head_en")+"\n", len(keys), plural(len(keys), "", "s"))
+	} else {
+		fmt.Println(Tf("cli.list_head", len(keys)))
+	}
+	fmt.Println(T("cli.list_col"))
 	for _, k := range keys {
 		a := m[k]
 		flag := ""
 		if a.count > 1 {
-			flag = "  多次"
+			flag = "  " + T("cli.multi")
 		}
 		fmt.Printf("%-18s%-8d%-18s%s → %s%s\n", a.ip, a.count, fmtDurShort(a.total),
 			fmtTS(a.first), fmtTS(a.last), flag)
@@ -92,17 +141,17 @@ func cmdList() {
 }
 
 func cmdWatch(sec int) {
-	fmt.Printf("%s 监控中，每 %ds 检测一次，Ctrl+C 退出\n", appName, sec)
+	fmt.Println(Tf("cli.watch_head", appName, sec))
 	var lastIP string
 	for {
 		r := check()
 		if r.Err != "" {
-			fmt.Println("[" + fmtTimeOnly(time.Now().Unix()) + "] 检测失败：" + r.ErrDetail)
+			fmt.Println("[" + fmtTimeOnly(time.Now().Unix()) + "] " + T("cli.watch_fail") + r.ErrDetail)
 		} else if r.IP != lastIP {
 			key, sub, used := r.verdict()
-			tag := "新 IP"
+			tag := T("cli.watch_new")
 			if lastIP == "" {
-				tag = "启动"
+				tag = T("cli.watch_boot")
 			}
 			mark := "✔"
 			if used {
@@ -113,7 +162,8 @@ func cmdWatch(sec int) {
 			fmt.Printf("           %s %s   %s\n", mark, key, sub)
 			lastIP = r.IP
 		} else {
-			fmt.Printf("[%s] %s 已用 %s\n", fmtTimeOnly(time.Now().Unix()), r.IP, fmtDur(r.TS-r.Start))
+			fmt.Printf("[%s] %s %s\n", fmtTimeOnly(time.Now().Unix()), r.IP,
+				Tf("cli.elapsed", fmtDur(r.TS-r.Start)))
 		}
 		time.Sleep(time.Duration(sec) * time.Second)
 	}

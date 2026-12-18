@@ -17,6 +17,11 @@ func main() {
 	initPaths()
 	store = loadStore()
 
+	// 语言 / 主题：先按配置初始化，命令行参数可覆盖
+	setLang(store.Lang)
+	setTheme(store.Theme)
+	applyThemeColors()
+
 	mode := "gui"
 	intervalSet := false
 	watchSec := 0
@@ -43,6 +48,18 @@ func main() {
 					i++
 				}
 			}
+		case "--lang":
+			if i+1 < len(os.Args) {
+				setLang(os.Args[i+1])
+				savePrefs(string(langSetting), store.Theme)
+				i++
+			}
+		case "--theme":
+			if i+1 < len(os.Args) {
+				setTheme(os.Args[i+1])
+				savePrefs(store.Lang, string(themeSetting))
+				i++
+			}
 		case "--help", "-h":
 			mode = "help"
 		}
@@ -51,7 +68,7 @@ func main() {
 	// 只改间隔：设置完就退出，不弹窗
 	if intervalSet && mode == "gui" {
 		attachConsole()
-		fmt.Printf("检测间隔已设为 %d 秒\n", store.Interval)
+		fmt.Printf(T("cli.interval_set")+"\n", store.Interval)
 		return
 	}
 
@@ -69,11 +86,13 @@ func main() {
 	case "watch":
 		cmdWatch(watchSec)
 	default:
-		fmt.Println("IPWatch — 公网 IPv4 使用时间 / 是否用过")
-		fmt.Println("  IPWatch.exe              打开窗口")
-		fmt.Println("  IPWatch.exe --cli        命令行输出一次")
-		fmt.Println("  IPWatch.exe --watch[=N]  控制台常驻监控")
-		fmt.Println("  IPWatch.exe --list       历史汇总")
-		fmt.Println("  IPWatch.exe --interval N 设置检测间隔")
+		fmt.Println(T("cli.title"))
+		fmt.Println("  IPWatch.exe              " + T("cli.help_gui"))
+		fmt.Println("  IPWatch.exe --cli        " + T("cli.help_cli"))
+		fmt.Println("  IPWatch.exe --watch[N]   " + T("cli.help_watch"))
+		fmt.Println("  IPWatch.exe --list       " + T("cli.help_list"))
+		fmt.Println("  IPWatch.exe --interval N " + T("cli.help_interval"))
+		fmt.Println("  IPWatch.exe --lang zh|en|ja|ko   " + T("cli.help_lang"))
+		fmt.Println("  IPWatch.exe --theme auto|dark|light   " + T("cli.help_theme"))
 	}
 }

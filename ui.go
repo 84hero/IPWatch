@@ -124,16 +124,40 @@ func makeFont(size int32, weight int32, face string) uintptr {
 	return f
 }
 
+// uiFace 按当前语言挑界面字体：中文雅黑、日文游ゴシック、韩文 Malgun、英文 Segoe UI
+func uiFace() string {
+	switch curLang {
+	case langZH:
+		return "Microsoft YaHei UI"
+	case langJA:
+		return "Yu Gothic UI"
+	case langKO:
+		return "Malgun Gothic"
+	}
+	return "Segoe UI"
+}
+
 func (a *App) initFonts() {
+	f := uiFace()
 	a.fIP = makeFont(46, 700, "Consolas")
-	a.fBadge = makeFont(17, 700, "Microsoft YaHei UI")
-	a.fLabel = makeFont(12, 400, "Microsoft YaHei UI")
-	a.fVal = makeFont(15, 400, "Microsoft YaHei UI")
+	a.fBadge = makeFont(17, 700, f)
+	a.fLabel = makeFont(12, 400, f)
+	a.fVal = makeFont(15, 400, f)
 	a.fBig = makeFont(27, 700, "Consolas")
-	a.fBtn = makeFont(14, 400, "Microsoft YaHei UI")
+	a.fBtn = makeFont(14, 400, f)
 	a.fTitle = makeFont(11, 700, "Consolas")
-	a.fCap = makeFont(10, 400, "Microsoft YaHei UI")
-	a.fRow = makeFont(12, 400, "Microsoft YaHei UI")
+	a.fCap = makeFont(10, 400, f)
+	a.fRow = makeFont(12, 400, f)
+}
+
+// resetFonts 换语言后重建字体（字宽会变，必须重算排版）
+func (a *App) resetFonts() {
+	for _, f := range []uintptr{a.fIP, a.fBadge, a.fLabel, a.fVal, a.fBig, a.fBtn, a.fTitle, a.fCap, a.fRow} {
+		if f != 0 {
+			pDeleteObject.Call(f)
+		}
+	}
+	a.initFonts()
 }
 
 func utf16Ptr(s string) *uint16 {

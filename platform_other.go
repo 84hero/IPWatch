@@ -11,10 +11,16 @@ import "fmt"
 
 func attachConsole() {}
 
+// applyThemeColors 无界面平台没有颜色可改
+func applyThemeColors() {}
+
+// startThemeWatcher 无界面平台不需要跟随系统外观
+func startThemeWatcher(onChange func()) {}
+
 // runGUI 在没有界面的平台上退化成「打印一次命令行报告」。
 func runGUI() {
-	fmt.Println("这个平台没有图形界面，已直接输出一次报告。")
-	fmt.Println("可用参数：--cli（看一次）、--watch（常驻监控）、--list（历史汇总）。")
+	fmt.Println(T("cli.no_gui"))
+	fmt.Println(T("cli.hint_args"))
 	fmt.Println()
 	printReport(check())
 }

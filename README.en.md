@@ -7,9 +7,15 @@ If you reboot your fiber modem (ONT) to get a new IP, you want to know whether t
 - Windows: a single **6 MB** exe, no installer, no runtime, no third-party dependencies
 - macOS: a real `IPWatch.app` (native AppKit window + menu bar item)
 - Tracks **IPv4 only**, polling interval is configurable (3–3600 s, remembered)
-- Optional tray mode, close-button confirmation, dark UI with a live timer
+- UI in **English / 中文 / 日本語 / 한국어**, following the system language by default
+- Theme: follow system / dark / light
+- Optional tray mode, close-button confirmation, live timer
 
 ![main window](assets/screenshot.png)
+
+English UI with the light theme:
+
+![English + light](assets/screenshot-en-light.png)
 
 ## Install
 
@@ -31,8 +37,13 @@ A fixed directory, independent of where the binary lives, so upgrades never lose
 | File | Contents |
 |---|---|
 | `history.json` | every session (`ip`, start, end, checks) — this is the one to back up |
-| `config.json` | polling interval, remembered close action |
-| `geo.json` | geolocation cache, safe to delete |
+| `config.json` | polling interval, remembered close action, language, theme |
+| `geo.json` | geolocation cache (per IP and language), safe to delete |
+
+## Language and theme
+
+Right-click the tray icon (macOS: the menu bar icon) → **Language** / **Theme**. Both apply instantly and are remembered in `config.json`.
+The first launch follows the system language (English if unrecognised); "follow system" theme follows the Windows / macOS appearance.
 
 Override the directory with the `IPWATCH_HOME` environment variable. Old single-file `ipwatch.json` installs are migrated automatically on first run (the old file is kept as `ipwatch.json.v1.bak`).
 
@@ -44,6 +55,8 @@ IPWatch --cli            print one report and exit
 IPWatch --watch          console mode, prints whenever the IP changes
 IPWatch --list           summary of every IP ever seen
 IPWatch --interval N     set the polling interval (seconds) and exit
+IPWatch --lang en        UI language: zh / en / ja / ko
+IPWatch --theme dark     theme: auto / dark / light
 ```
 
 ## How the IP is determined
@@ -51,7 +64,7 @@ IPWatch --interval N     set the polling interval (seconds) and exit
 Five independent public-IP endpoints are queried each round
 (`ip.3322.net`, `ipinfo.io/ip`, `ipv4.icanhazip.com`, `members.3322.org/dyndns/getip`, `ddns.oray.com/checkip`);
 **at least two must agree** before an address is accepted, so a single flaky endpoint cannot fake an IP change.
-Geolocation/ISP comes from `ip-api.com` and is cached locally per IP.
+Geolocation/ISP comes from `ip-api.com` in the UI language and is cached locally per IP and language.
 
 ## Build
 

@@ -128,7 +128,8 @@ func fetchGeo(ip string) (Geo, bool) {
 		}
 		return Geo{f[0], f[1], f[2], f[3]}, true
 	}
-	url := fmt.Sprintf("http://ip-api.com/json/%s?lang=zh-CN&fields=status,country,regionName,city,isp", ip)
+	// 归属地语言跟随界面语言（ip-api 支持 zh-CN / en / ja / ko），缓存按「IP|语言」分开存
+	url := fmt.Sprintf("http://ip-api.com/json/%s?lang=%s&fields=status,country,regionName,city,isp", ip, geoAPILang())
 	txt, err := fetchText(url)
 	if err != nil {
 		return Geo{}, false
@@ -157,17 +158,36 @@ var ispAliases = [][2]string{
 }
 
 func shortISP(isp string) string {
-	low := strings.ToLower(isp)
-	for _, kv := range ispAliases {
-		if strings.Contains(low, kv[0]) {
-			return kv[1]
+	if curLang == langZH { // 只有中文界面才换成中文简称，其它语言保留源站给的写法
+		low := strings.ToLower(isp)
+		for _, kv := range ispAliases {
+			if strings.Contains(low, kv[0]) {
+				return kv[1]
+			}
 		}
 	}
-	if len([]rune(isp)) > 16 {
-		return string([]rune(isp)[:15]) + "…"
+	// 卡面字体已经会自动缩小，这里只挡掉极端长的运营商名
+	if len([]rune(isp)) > 28 {
+		return string([]rune(isp)[:27]) + "…"
 	}
 	return isp
 }
+
+// geoAPILang 把界面语言翻成 ip-api 的 lang 参数
+func geoAPILang() string {
+	switch curLang {
+	case langZH:
+		return "zh-CN"
+	case langJA:
+		return "ja"
+	case langKO:
+		return "ko"
+	}
+	return "en"
+}
+
+// geoKey 归属地缓存键：同一个 IP 在不同语言下分开缓存，避免切换语言后显示旧语言的城市名
+func geoKey(ip string) string { return ip + "|" + string(curLang) }
 
 func geoText(g Geo) string {
 	if g.Country == "" && g.Region == "" && g.City == "" && g.ISP == "" {

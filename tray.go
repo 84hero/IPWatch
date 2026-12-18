@@ -147,8 +147,8 @@ func (a *App) hideWindow() {
 	// 第一次收起时提示一下，免得以为程序没了
 	if a.trayAdded && !a.tipShown {
 		a.tipShown = true
-		a.queueTray(trayOp{kind: 2, title: "IPWatch 还在后台运行",
-			msg: "点了关闭只是收进托盘，监控不会停；右键托盘图标可以退出。"})
+		a.queueTray(trayOp{kind: 2, title: T("tray.tip_title"),
+			msg: T("tray.tip_msg")})
 	}
 }
 
@@ -160,18 +160,47 @@ func (a *App) trayMenu() {
 	add := func(id uintptr, text string) {
 		pAppendMenu.Call(menu, 0, id, uintptr(unsafe.Pointer(utf16Ptr(text))))
 	}
-	add(1, "显示窗口")
-	add(2, "复制当前 IP")
-	add(3, "打开数据目录")
+	add(1, T("tray.show"))
+	add(2, T("tray.copy"))
+	add(3, T("tray.open"))
 	pAppendMenu.Call(menu, 0x800, 0, 0) // MF_SEPARATOR
-	add(5, "关闭时重新询问")
-	add(4, "退出")
+
+	// 语言子菜单：当前语言打勾
+	langMenu, _, _ := pCreatePopupMenu.Call()
+	for i, l := range langOrder {
+		flags := uintptr(0)
+		if langSetting == l {
+			flags = 0x8 // MF_CHECKED
+		}
+		pAppendMenu.Call(langMenu, flags, uintptr(10+i), uintptr(unsafe.Pointer(utf16Ptr(T("lang."+string(l))))))
+	}
+	pAppendMenu.Call(menu, 0x10, langMenu, uintptr(unsafe.Pointer(utf16Ptr(T("tray.lang")))))
+
+	// 主题子菜单：当前主题打勾
+	themeMenu, _, _ := pCreatePopupMenu.Call()
+	for i, t := range []struct {
+		key  string
+		mode themeMode
+	}{{"theme.auto", themeAuto}, {"theme.dark", themeDark}, {"theme.light", themeLight}} {
+		flags := uintptr(0)
+		if themeSetting == t.mode {
+			flags = 0x8
+		}
+		pAppendMenu.Call(themeMenu, flags, uintptr(20+i), uintptr(unsafe.Pointer(utf16Ptr(T(t.key)))))
+	}
+	pAppendMenu.Call(menu, 0x10, themeMenu, uintptr(unsafe.Pointer(utf16Ptr(T("tray.theme")))))
+
+	pAppendMenu.Call(menu, 0x800, 0, 0)
+	add(5, T("tray.reset"))
+	add(4, T("tray.quit"))
 
 	var pt pointT
 	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	pSetForegroundWin.Call(a.hwnd) // 否则菜单点外面不消失
 	// 菜单项的点击由 WM_COMMAND 送回来（见 WndProc 的 WM_COMMAND 分支）
 	pTrackPopupMenu.Call(menu, TPM_RIGHTBUTTON, uintptr(pt.x), uintptr(pt.y), 0, a.hwnd, 0)
+	pDestroyMenu.Call(themeMenu)
+	pDestroyMenu.Call(langMenu)
 	pDestroyMenu.Call(menu)
 	pPostMessage.Call(a.hwnd, 0 /*WM_NULL*/, 0, 0)
 }

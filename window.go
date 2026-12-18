@@ -63,6 +63,23 @@ func (a *App) invalidate() {
 	pInvalidateRect.Call(a.hwnd, 0, 0)
 }
 
+// setLanguage 切换界面语言：重建字体（字宽变了要重排）、重绘，并把选择写进 config.json
+func (a *App) setLanguage(l string) {
+	setLang(l)
+	savePrefs(string(langSetting), store.Theme)
+	a.resetFonts()
+	a.layout()
+	a.invalidate()
+}
+
+// setThemeMode 切换主题：换色板后整窗重绘
+func (a *App) setThemeMode(t string) {
+	setTheme(t)
+	savePrefs(store.Lang, string(themeSetting))
+	applyThemeColors()
+	a.invalidate()
+}
+
 // roundCorners 圆角窗口（WS_POPUP 没有系统边框，靠窗口区域裁出圆角）
 func (a *App) roundCorners() {
 	r := S(10)
@@ -334,6 +351,11 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 			a.resetCloseAsk()
 		case 4:
 			a.quitApp()
+		case 10, 11, 12, 13: // 语言：中文 / English / 日本語 / 한국어
+			a.setLanguage(string(langOrder[(wparam&0xffff)-10]))
+		case 20, 21, 22: // 主题：自动 / 暗黑 / 明亮
+			mode := []string{"auto", "dark", "light"}[(wparam&0xffff)-20]
+			a.setThemeMode(mode)
 		}
 		return 0
 	}
@@ -352,6 +374,7 @@ func runGUI() {
 	app.countdown = app.interval
 	app.closeAction = store.CloseAction
 	app.editBuf = strconv.Itoa(app.interval)
+	startThemeWatcher(app.invalidate) // 主题 auto 时跟随系统深浅色
 
 	hInst, _, _ := pGetModuleHandle.Call(0)
 	className := utf16Ptr("IPWatchWnd")

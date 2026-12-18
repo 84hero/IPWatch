@@ -61,6 +61,10 @@ type Config struct {
 	Interval int `json:"interval"`
 	// CloseAction 关闭按钮的行为："tray" 收进托盘 / "quit" 直接退出 / "" 还没选过（下次会问）
 	CloseAction string `json:"closeAction,omitempty"`
+	// Lang 界面语言：auto / zh / en / ja / ko
+	Lang string `json:"lang,omitempty"`
+	// Theme 主题：auto / dark / light
+	Theme string `json:"theme,omitempty"`
 }
 
 // History 是 history.json 的内容（历史记录，务必保留）
@@ -82,6 +86,8 @@ type Store struct {
 	Geo         map[string]Geo
 	Updated     int64
 	CloseAction string
+	Lang        string
+	Theme       string
 
 	cfgDirty bool
 	geoDirty bool
@@ -139,6 +145,8 @@ func loadStore() *Store {
 	if cfgOK {
 		s.Interval = cfg.Interval
 		s.CloseAction = cfg.CloseAction
+		s.Lang = cfg.Lang
+		s.Theme = cfg.Theme
 	}
 
 	// 旧版本只有单个 ipwatch.json：读出来拆成三个文件，原文件留作备份
@@ -212,7 +220,8 @@ func saveStore(s *Store) {
 	// 历史记录每次都写（它随时在变，也是最不能丢的）
 	writeJSON(histFile, History{Schema: schemaVersion, Updated: s.Updated, Sessions: s.Sessions})
 	if s.cfgDirty {
-		if writeJSON(cfgFile, Config{Schema: schemaVersion, Interval: s.Interval, CloseAction: s.CloseAction}) {
+		if writeJSON(cfgFile, Config{Schema: schemaVersion, Interval: s.Interval,
+			CloseAction: s.CloseAction, Lang: s.Lang, Theme: s.Theme}) {
 			s.cfgDirty = false
 		}
 	}
@@ -250,6 +259,16 @@ func setCloseAction(v string) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
 	store.CloseAction = v
+	store.cfgDirty = true
+	saveStore(store)
+}
+
+// savePrefs 把语言 / 主题写进 config.json（跟历史和间隔放在同一个目录，升级不丢）
+func savePrefs(lang, theme string) {
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	store.Lang = lang
+	store.Theme = theme
 	store.cfgDirty = true
 	saveStore(store)
 }
@@ -328,7 +347,7 @@ func check() Result {
 		uniq[ss.IP] = true
 	}
 
-	geo, cached := s.Geo[d.ip]
+	geo, cached := s.Geo[geoKey(d.ip)]
 	if !cached {
 		storeMu.Unlock()
 		tr("geo begin %s", d.ip)
@@ -336,7 +355,7 @@ func check() Result {
 		tr("geo end ok=%v", ok)
 		storeMu.Lock()
 		if ok {
-			s.Geo[d.ip] = g
+			s.Geo[geoKey(d.ip)] = g
 			geo = g
 			s.geoDirty = true
 		}
@@ -391,7 +410,7 @@ func fmtDur(sec int64) string {
 	m := (sec % 3600) / 60
 	s := sec % 60
 	if d > 0 {
-		return fmt.Sprintf("%d 天 %02d:%02d:%02d", d, h, m, s)
+		return fmt.Sprintf(T("dur.day")+" %02d:%02d:%02d", d, h, m, s)
 	}
 	if h > 0 {
 		return fmt.Sprintf("%02d:%02d:%02d", h, m, s)
@@ -408,16 +427,16 @@ func fmtDurShort(sec int64) string {
 	m := (sec % 3600) / 60
 	var p []string
 	if d > 0 {
-		p = append(p, fmt.Sprintf("%d 天", d))
+		p = append(p, Tf("dur.day", d))
 	}
 	if h > 0 {
-		p = append(p, fmt.Sprintf("%d 小时", h))
+		p = append(p, Tf("dur.hour", h))
 	}
 	if m > 0 && d == 0 {
-		p = append(p, fmt.Sprintf("%d 分", m))
+		p = append(p, Tf("dur.min", m))
 	}
 	if len(p) == 0 {
-		return "不到 1 分"
+		return T("dur.less1")
 	}
 	return strings.Join(p, " ")
 }
@@ -435,12 +454,12 @@ func fmtTimeOnly(ts int64) string {
 
 func (r Result) verdict() (key, sub string, used bool) {
 	if r.TimesBefore == 0 {
-		return "全新 IP", "从未出现过，可以放心用", false
+		return T("badge.new"), T("badge.new_sub"), false
 	}
-	key = fmt.Sprintf("用过 · 第 %d 次", r.TimesBefore+1)
+	key = Tf("badge.used", r.TimesBefore+1)
 	if r.LastUsed != nil {
 		span := fmtDurShort(r.LastUsed.End - r.LastUsed.Start)
-		sub = fmt.Sprintf("上次 %s → %s（用了 %s）", fmtTS(r.LastUsed.Start), fmtTS(r.LastUsed.End), span)
+		sub = Tf("badge.used_sub", fmtTS(r.LastUsed.Start), fmtTS(r.LastUsed.End), span)
 	}
 	return key, sub, true
 }
