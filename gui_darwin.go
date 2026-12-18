@@ -30,20 +30,20 @@ const (
 )
 
 type dui struct {
-	app, win, view, target C.ipw_id
+	app, win, view, target unsafe.Pointer
 
-	statusItem, menu C.ipw_id
+	statusItem, menu unsafe.Pointer
 
-	status    C.ipw_id
-	intervalV C.ipw_id
-	ip        C.ipw_id
-	badge     C.ipw_id
-	badgeSub  C.ipw_id
+	status    unsafe.Pointer
+	intervalV unsafe.Pointer
+	ip        unsafe.Pointer
+	badge     unsafe.Pointer
+	badgeSub  unsafe.Pointer
 
-	useV, firstV, geoV C.ipw_id
-	line1, line2       C.ipw_id
+	useV, firstV, geoV unsafe.Pointer
+	line1, line2       unsafe.Pointer
 
-	histIP, histState, histDur, histWhen [histRows]C.ipw_id
+	histIP, histState, histDur, histWhen [histRows]unsafe.Pointer
 
 	interval  int
 	countdown int
@@ -131,7 +131,7 @@ func buildContent() {
 	C.ipw_set_obj(du.win, sel("setContentView:"), view)
 	C.ipw_set_obj(du.win, sel("setDelegate:"), du.target)
 
-	add := func(v C.ipw_id) { C.ipw_add(view, v) }
+	add := func(v unsafe.Pointer) { C.ipw_add(view, v) }
 
 	add(newLabel(T("app.name"), 11, 2, true, pad, 6, 200, 18))
 
@@ -162,7 +162,7 @@ func buildContent() {
 		label string
 		x, w  float64
 	}{{T("card.use"), pad, 320}, {T("card.first"), pad + 332, 320}, {T("card.geo"), pad + 664, winW - pad*2 - 664}}
-	vals := make([]C.ipw_id, 3)
+	vals := make([]unsafe.Pointer, 3)
 	for i, c := range cards {
 		add(newBox(c.x, 148, c.w, 86))
 		add(newLabel(c.label, 11, 0, false, c.x+14, 158, c.w-28, 16))
@@ -197,7 +197,7 @@ func buildContent() {
 		du.histState[i] = newLabel("", 12, 0, false, cols[1].x, y, 120, 18)
 		du.histDur[i] = newLabel("", 12, 0, true, cols[2].x, y, 120, 18)
 		du.histWhen[i] = newLabel("", 12, 0, false, cols[3].x, y, 400, 18)
-		for _, l := range []C.ipw_id{du.histIP[i], du.histState[i], du.histDur[i], du.histWhen[i]} {
+		for _, l := range []unsafe.Pointer{du.histIP[i], du.histState[i], du.histDur[i], du.histWhen[i]} {
 			add(l)
 		}
 	}
@@ -225,7 +225,7 @@ func rebuildUI() {
 }
 
 // newLabel 用「左上角原点」的坐标建一个标签
-func newLabel(text string, size float64, weight int, mono bool, x, y, w, h float64) C.ipw_id {
+func newLabel(text string, size float64, weight int, mono bool, x, y, w, h float64) unsafe.Pointer {
 	t := C.CString(text)
 	l := C.ipw_label(t, C.double(size), C.int(weight), boolInt(mono))
 	C.free(unsafe.Pointer(t))
@@ -235,13 +235,13 @@ func newLabel(text string, size float64, weight int, mono bool, x, y, w, h float
 	return l
 }
 
-func newBox(x, y, w, h float64) C.ipw_id {
+func newBox(x, y, w, h float64) unsafe.Pointer {
 	p := curPalette()
 	return C.ipw_box(C.double(x), C.double(winH-y-h), C.double(w), C.double(h),
 		ipwColor(p.Card, 1), ipwColor(p.Line, 1))
 }
 
-func newButton(title, action string, x, y, w, h float64) C.ipw_id {
+func newButton(title, action string, x, y, w, h float64) unsafe.Pointer {
 	t := C.CString(title)
 	b := C.ipw_button(t, du.target, sel(action), C.double(x), C.double(winH-y-h), C.double(w), C.double(h))
 	C.free(unsafe.Pointer(t))
@@ -391,18 +391,18 @@ func refresh() {
 	}
 }
 
-func setText(l C.ipw_id, s string) {
+func setText(l unsafe.Pointer, s string) {
 	t := C.CString(s)
 	C.ipw_set_str(l, sel("setStringValue:"), t)
 	C.free(unsafe.Pointer(t))
 }
 
-func setColor(l C.ipw_id, r, g, b float64) {
+func setColor(l unsafe.Pointer, r, g, b float64) {
 	C.ipw_set_obj(l, sel("setTextColor:"), C.ipw_color(C.double(r), C.double(g), C.double(b), 1))
 }
 
 // setColorF 直接按色板里的 0xRRGGBB 着色
-func setColorF(l C.ipw_id, c uint32) {
+func setColorF(l unsafe.Pointer, c uint32) {
 	C.ipw_set_obj(l, sel("setTextColor:"), ipwColor(c, 1))
 }
 

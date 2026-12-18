@@ -12,8 +12,7 @@ typedef struct {
 	double x, y;
 } IPWPoint;
 
-// Objective-C 对象在 Go 侧的句柄（cgo 只认头文件里的类型，所以必须在这里声明）
-typedef void *ipw_id;
+// 所有对象句柄在 Go 侧就是 unsafe.Pointer（cgo 把 void * 映射成它）
 
 void *ipw_cls(const char *name);
 void *ipw_sel(const char *name);
