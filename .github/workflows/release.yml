@@ -1,0 +1,138 @@
+name: release
+
+# 只在「发布 Release」时编译打包，push 到 main 或提 PR 都不触发。
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  GO_VERSION: "1.24"
+
+jobs:
+  windows:
+    name: Windows (amd64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: 编译 exe
+        shell: pwsh
+        run: |
+          go build -trimpath -ldflags "-H=windowsgui -s -w" -o IPWatch.exe .
+          "size = {0:N2} MB" -f ((Get-Item IPWatch.exe).Length / 1MB)
+
+      - name: 冒烟测试
+        shell: pwsh
+        run: |
+          $env:IPWATCH_HOME = Join-Path $env:RUNNER_TEMP "ipwatch-ci"
+          .\IPWatch.exe --help
+          .\IPWatch.exe --cli
+          .\IPWatch.exe --list
+
+      - name: 打包 zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory stage | Out-Null
+          Copy-Item IPWatch.exe, README.md, README.en.md, LICENSE stage/
+          Compress-Archive -Path stage\* -DestinationPath "IPWatch-${{ github.event.release.tag_name }}-windows-amd64.zip"
+
+      - name: 上传到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: IPWatch-*-windows-amd64.zip
+          fail_on_unmatched_files: true
+
+  macos:
+    name: macOS (universal .app)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      # 界面是 AppKit（cgo），Arch 不能靠 GOARCH 直接跨编，得用 clang -arch 各编一遍再 lipo 合并。
+      - name: 编译 arm64 + amd64
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 CC="clang -arch arm64" \
+            go build -trimpath -ldflags "-s -w" -o ipwatch-arm64 .
+          CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 CC="clang -arch x86_64" \
+            go build -trimpath -ldflags "-s -w" -o ipwatch-amd64 .
+          lipo -create -output ipwatch ipwatch-arm64 ipwatch-amd64
+          chmod +x ipwatch
+          lipo -info ipwatch
+
+      - name: 自检（命令行模式）
+        run: |
+          set -euo pipefail
+          export IPWATCH_HOME="$RUNNER_TEMP/ipwatch-ci"
+          ./ipwatch --help
+          ./ipwatch --cli
+          ./ipwatch --list
+
+      - name: 打包 IPWatch.app
+        run: |
+          set -euo pipefail
+          VERSION="${{ github.event.release.tag_name }}"
+          VERSION="${VERSION#v}"
+          chmod +x packaging/macos/build-app.sh
+          ./packaging/macos/build-app.sh ./ipwatch "$VERSION" dist
+          # 把说明文档一起塞进包里
+          cp README.md README.en.md LICENSE dist/
+          cd dist
+          zip -r -X "IPWatch-${VERSION}-macos-universal.zip" README.md README.en.md LICENSE
+
+      - name: 上传到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: dist/IPWatch-*-macos-universal.zip
+          fail_on_unmatched_files: true
+
+  linux:
+    name: Linux (amd64, 附赠)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: 编译
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ipwatch .
+          file ipwatch
+
+      - name: 自检
+        run: |
+          export IPWATCH_HOME="$RUNNER_TEMP/ipwatch-ci"
+          ./ipwatch --help
+          ./ipwatch --cli
+
+      - name: 打包
+        run: |
+          mkdir -p stage
+          cp ipwatch README.md README.en.md LICENSE stage/
+          cd stage
+          zip -r "../IPWatch-${{ github.event.release.tag_name }}-linux-amd64.zip" .
+
+      - name: 上传到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: IPWatch-*-linux-amd64.zip
+          fail_on_unmatched_files: true
