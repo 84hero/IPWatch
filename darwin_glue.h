@@ -7,6 +7,11 @@ typedef struct {
 	double x, y, w, h;
 } IPWRect;
 
+// NSPoint 传值用（匿名结构体在 C 里是两个不同类型，必须给名字）
+typedef struct {
+	double x, y;
+} IPWPoint;
+
 // Objective-C 对象在 Go 侧的句柄（cgo 只认头文件里的类型，所以必须在这里声明）
 typedef void *ipw_id;
 

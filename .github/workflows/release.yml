@@ -4,6 +4,8 @@ name: release
 on:
   release:
     types: [published]
+  # 手动跑一次只用来看编译是否通过（不会上传产物）
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -45,6 +47,7 @@ jobs:
           Compress-Archive -Path stage\* -DestinationPath "IPWatch-windows-amd64.zip"
 
       - name: 上传到 Release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}
@@ -95,6 +98,7 @@ jobs:
           unzip -l "IPWatch-macos-universal.zip" | head -20
 
       - name: 上传到 Release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}
@@ -131,6 +135,7 @@ jobs:
           zip -r "../IPWatch-linux-amd64.zip" .
 
       - name: 上传到 Release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}

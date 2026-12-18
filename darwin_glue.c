@@ -11,8 +11,7 @@
 
 extern void objc_msgSend(void);
 
-typedef void *id;
-typedef void *SEL;
+// id / SEL / Class / IMP / BOOL 由 <objc/objc.h> 提供，这里不能再 typedef 一遍
 typedef long NSInteger;
 
 static SEL S(const char *n) { return (SEL)sel_registerName(n); }
@@ -74,9 +73,9 @@ void ipw_set_rect(void *o, const char *sel, double x, double y, double w, double
 }
 
 void ipw_set_point(void *o, const char *sel, double x, double y) {
-	struct { double x, y; } p;
+	IPWPoint p;
 	p.x = x; p.y = y;
-	((void(*)(id, SEL, struct { double x, y; }))objc_msgSend)(o, S(sel), p);
+	((void(*)(id, SEL, IPWPoint))objc_msgSend)(o, S(sel), p);
 }
 
 void *ipw_str(const char *utf8) {
@@ -113,7 +112,7 @@ void ipw_set_policy(void *app, long p) { ipw_set_int(app, "setActivationPolicy:"
 void ipw_set_app_delegate(void *app, void *d) { ipw_set_obj(app, "setDelegate:", d); }
 void ipw_activate(void *app) { ipw_set_bool(app, "activateIgnoringOtherApps:", 1); }
 void ipw_run(void *app) { ((void(*)(id, SEL))objc_msgSend)(app, S("run")); }
-void ipw_terminate(void *app) { ((void(*)(id, SEL))objc_msgSend)(app, S("terminate:"), (id)NULL); }
+void ipw_terminate(void *app) { ((void(*)(id, SEL, id))objc_msgSend)(app, S("terminate:"), (id)NULL); }
 
 // 无边框样式位：Titled 1 | Closable 2 | Miniaturizable 4（不含 Resizable → 没有最大化/缩放）
 void *ipw_window(double w, double h, const char *title) {
