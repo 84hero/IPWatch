@@ -94,6 +94,7 @@ jobs:
           chmod +x packaging/macos/build-app.sh
           ./packaging/macos/build-app.sh ./ipwatch "$VERSION" dist
           # ditto 出来的 zip 里已经带了 .app，这里再把说明文档补进去（zip 会追加条目）
+          cp README.md README.en.md LICENSE dist/
           cd dist
           zip -X "IPWatch-macos-universal.zip" README.md README.en.md LICENSE
           unzip -l "IPWatch-macos-universal.zip" | head -20
