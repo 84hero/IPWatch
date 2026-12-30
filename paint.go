@@ -348,35 +348,44 @@ func (a *App) paint(hdc uintptr) {
 		a.text(mem, a.fBtn, fg, r.left+(r.right-r.left-tw)/2, r.top+S(8), lab)
 	}
 
-	// ---- 代理状态（按钮区右侧，点一下打开代理配置）
+	// ---- 代理状态（按钮区右侧两行，点一下打开代理配置）
 	if !a.hideProxy {
-		txt, kind := proxyBadgeText(a.proxy, a.proxyBusy)
-		color := colDim
+		l1, l2, kind := proxyBadgeLines(a.proxy, a.proxyBusy)
+		color, color2 := colDim, colMuted
 		switch kind {
 		case "ok":
-			color = colGreen
+			color, color2 = colGreen, colFG
 		case "warn":
-			color = colMuted
+			color, color2 = colMuted, colMuted
 		case "err":
 			color = colRed
 		case "busy":
 			color = colMuted
 		}
 		if a.hover == 7 {
-			color = colAccent
+			color, color2 = colAccent, colAccent
 		}
-		// 放不下就从尾巴上砍（正常长度都能完整显示）
-		avail := a.proxyBadge.right - a.proxyBadge.left
-		if a.textW(mem, a.fLabel, txt) > avail {
-			r := []rune(txt)
-			for len(r) > 1 && a.textW(mem, a.fLabel, string(r)+"…") > avail {
+		// 行尾对齐；放不下就从尾巴上砍，正常长度都能完整显示
+		fit := func(s string, font uintptr) string {
+			avail := a.proxyBadge.right - a.proxyBadge.left
+			if s == "" || a.textW(mem, font, s) <= avail {
+				return s
+			}
+			r := []rune(s)
+			for len(r) > 1 && a.textW(mem, font, string(r)+"…") > avail {
 				r = r[:len(r)-1]
 			}
-			txt = string(r) + "…"
+			return string(r) + "…"
 		}
-		tw := a.textW(mem, a.fLabel, txt)
-		a.text(mem, a.fLabel, color, a.proxyBadge.right-tw,
-			a.proxyBadge.top+(a.proxyBadge.bottom-a.proxyBadge.top-S(18))/2, txt)
+		l1, l2 = fit(l1, a.fLabel), fit(l2, a.fLabel)
+		top := a.proxyBadge.top + S(1)
+		if l2 == "" { // 只有一行（未启用 / 检测中 / 不可用）时上下居中
+			top = a.proxyBadge.top + S(9)
+		}
+		a.text(mem, a.fLabel, color, a.proxyBadge.right-a.textW(mem, a.fLabel, l1), top, l1)
+		if l2 != "" {
+			a.text(mem, a.fLabel, color2, a.proxyBadge.right-a.textW(mem, a.fLabel, l2), top+S(18), l2)
+		}
 	}
 
 	pSetViewportOrgEx.Call(mem, 0, 0, 0)

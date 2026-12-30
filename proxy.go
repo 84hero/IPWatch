@@ -410,6 +410,12 @@ func probeProxy(host string, port int, typ, user, pass, directIP string) ProxySt
 			st.Type = typ
 		}
 		st.OK, st.ExitIP, st.Latency = true, fake, 8
+		// 截图用的出口归属地：优先 IPWATCH_FAKE_PROXY_GEO，没设就沿用 IPWATCH_FAKE_GEO
+		if g, ok := fakeGeo(os.Getenv("IPWATCH_FAKE_PROXY_GEO")); ok {
+			st.ExitGeo = g
+		} else if g, ok := fetchGeo(fake); ok {
+			st.ExitGeo = g
+		}
 		st.Same = directIP != "" && fake == directIP
 		if !st.Same {
 			recordProxySession(st.ExitIP)
@@ -518,12 +524,13 @@ func proxyPort(addr string) int {
 
 // ---------------------------------------------------------------- 显示文案
 
-// proxyBadgeText 底部按钮区右侧那一小块（主界面代理状态的唯一显示位置）
+// proxyBadgeLines 底部按钮区右侧那块代理状态，固定两行：
 //
-// 这里只放一行短文案：地址、协议、出口，加上「生效 / 出口=直连 / 不可用」，
-// 详细的握手耗时、归属地留在「代理配置」面板里。
-// 返回值 color 语义："off" 未配置 / "ok" 生效 / "warn" 出口同直连 / "err" 不可用 / "busy" 检测中
-func proxyBadgeText(st *ProxyState, busy bool) (string, string) {
+//	第一行：代理 地址 协议 · 已生效 / 出口=直连 / 检测中… / 不可用
+//	第二行：出口 IP · 归属地（和面板里「直连 → 出口 · 归属地」同一个数据来源）
+//
+// 返回的 kind 决定整块用什么颜色："off" 未配置 / "ok" 生效 / "warn" 出口同直连 / "err" 不可用 / "busy" 检测中
+func proxyBadgeLines(st *ProxyState, busy bool) (line1, line2, kind string) {
 	addr := ""
 	if st != nil {
 		addr = st.Addr
@@ -535,19 +542,48 @@ func proxyBadgeText(st *ProxyState, busy bool) (string, string) {
 		}
 	}
 	if addr == "" {
-		return T("proxy.badge_off"), "off"
+		return T("proxy.badge_off"), "", "off"
 	}
 	if busy || st == nil {
-		return Tf("proxy.badge_busy", addr), "busy"
+		return Tf("proxy.badge_busy", addr), "", "busy"
 	}
 	if !st.OK {
-		return Tf("proxy.badge_fail", st.Addr), "err"
+		return Tf("proxy.badge_fail", st.Addr), "", "err"
 	}
-	head := Tf("proxy.badge_ok", st.Addr, strings.ToUpper(st.Type), st.ExitIP)
+
+	head := Tf("proxy.badge_ok", st.Addr, strings.ToUpper(st.Type))
+	tail, kind := T("proxy.badge_diff"), "ok"
 	if st.Same {
-		return head + " · " + T("proxy.badge_same"), "warn"
+		tail, kind = T("proxy.badge_same"), "warn"
 	}
-	return head + " · " + T("proxy.badge_diff"), "ok"
+	line2 = st.ExitIP
+	if g := geoText(st.ExitGeo); g != "—" {
+		line2 += " · " + g
+	}
+	return head + " · " + tail, line2, kind
+}
+
+// geoShort 出口 IP 的短归属地（国家 + 城市），给按钮区那块窄地方用
+func geoShort(g Geo) string {
+	country := strings.TrimSpace(g.Country)
+	region := strings.TrimSpace(g.Region)
+	city := strings.TrimSpace(g.City)
+	if city == "" {
+		city = region
+	}
+	switch {
+	case city != "" && city == country:
+		city = ""
+	case city != "" && strings.Contains(country, city):
+		city = ""
+	}
+	switch {
+	case country != "" && city != "":
+		return country + " " + city
+	case country != "":
+		return country
+	}
+	return city
 }
 
 // proxySummary 一行紧凑描述（CLI 用）

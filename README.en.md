@@ -69,7 +69,7 @@ xattr -dr com.apple.quarantine /Applications/IPWatch.app
 - Top row: the current IP and a badge — **brand new** (green, never seen before) or **seen before · #N** (red, with the previous session's start/end and duration underneath).
 - Three cards: current session duration, first check time, location / ISP.
 - **Recent sessions**: the last 7 sessions, each with **type** (direct / proxy), count, duration and start/end. An exit IP seen through a proxy shows up here too, marked "Proxy", so it never mixes with your direct records.
-- Four buttons bottom right: **Check now**, **Copy IP**, **Open data folder**, **Proxy**; right next to them sits a compact **proxy status** (`Proxy address protocol · exit IP · on`). Clicking it opens the proxy panel too.
+- Four buttons bottom right: **Check now**, **Copy IP**, **Open data folder**, **Proxy**; right next to them sits a two-line **proxy status** — the top line describes the proxy itself (`Proxy address protocol · on`), the bottom line is the exit IP with its location (`198.51.100.9 · 日本 东京都 千代田区 · NTT Communications`). Clicking it opens the proxy panel too.
 - Top right `− 15 +` changes the polling interval (3–3600 s); it applies immediately and is remembered across restarts.
 - Closing the window: the first time it asks "hide to tray / quit" and remembers the answer; afterwards ✕ just does that. "Ask again on close" in the tray menu resets it.
 - Tray icon (menu bar on macOS): left-click brings the window back; right-click for show, copy IP, open data folder, **Language**, **Theme**, ask again on close, quit.

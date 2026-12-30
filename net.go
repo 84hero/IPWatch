@@ -149,6 +149,18 @@ func detectIPv4With(client *http.Client, list []string, quorum int, allowFake bo
 	return detectResult{agree: n, ok: len(got), errs: errs}
 }
 
+// fakeGeo 解析截图用归属地："国|省|市|运营商"
+func fakeGeo(s string) (Geo, bool) {
+	if strings.TrimSpace(s) == "" {
+		return Geo{}, false
+	}
+	f := strings.Split(s, "|")
+	for len(f) < 4 {
+		f = append(f, "")
+	}
+	return Geo{f[0], f[1], f[2], f[3]}, true
+}
+
 func fetchGeo(ip string) (Geo, bool) {
 	return fetchGeoWith(httpClient, ip)
 }
@@ -157,12 +169,8 @@ func fetchGeo(ip string) (Geo, bool) {
 // 直连查不到再改走代理（ip-api 在个别网络下会拦直连）。
 func fetchGeoWith(client *http.Client, ip string) (Geo, bool) {
 	// 截图/测试用：归属地也允许用 IPWATCH_FAKE_GEO="中国|北京市|北京市|中国移动" 指定
-	if fake := os.Getenv("IPWATCH_FAKE_GEO"); fake != "" {
-		f := strings.Split(fake, "|")
-		for len(f) < 4 {
-			f = append(f, "")
-		}
-		return Geo{f[0], f[1], f[2], f[3]}, true
+	if g, ok := fakeGeo(os.Getenv("IPWATCH_FAKE_GEO")); ok {
+		return g, true
 	}
 	// 归属地语言跟随界面语言（ip-api 支持 zh-CN / en / ja / ko），缓存按「IP|语言」分开存
 	url := fmt.Sprintf("http://ip-api.com/json/%s?lang=%s&fields=status,country,regionName,city,isp", ip, geoAPILang())

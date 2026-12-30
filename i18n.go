@@ -237,7 +237,7 @@ var catalog = map[string][4]string{
 	"proxy.title":        {"代理配置", "Proxy settings", "プロキシ設定", "프록시 설정"},
 	"proxy.badge_off":    {"代理 未启用", "Proxy off", "プロキシ 未設定", "프록시 미설정"},
 	"proxy.badge_busy":   {"代理 %s 检测中…", "Proxy %s checking…", "プロキシ %s 確認中…", "프록시 %s 확인 중…"},
-	"proxy.badge_ok":     {"代理 %s %s · 出口 %s", "Proxy %s %s · exit %s", "プロキシ %s %s · 出口 %s", "프록시 %s %s · 출구 %s"},
+	"proxy.badge_ok":     {"代理 %s %s", "Proxy %s %s", "プロキシ %s %s", "프록시 %s %s"},
 	"proxy.badge_fail":   {"代理 %s 不可用", "Proxy %s unavailable", "プロキシ %s 利用不可", "프록시 %s 사용 불가"},
 	"proxy.badge_same":   {"出口=直连", "exit=direct", "出口＝直結", "출구=직결"},
 	"proxy.badge_diff":   {"已生效", "on", "有効", "적용됨"},
