@@ -30,13 +30,18 @@ var ipv4Re = regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b`)
 var httpClient = &http.Client{Timeout: 6 * time.Second}
 
 func fetchText(url string) (string, error) {
+	return fetchTextWith(httpClient, url)
+}
+
+// fetchTextWith 用指定客户端取文本（代理探测时换成走代理的客户端）
+func fetchTextWith(client *http.Client, url string) (string, error) {
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "curl/8.4.0")
 	req.Header.Set("Accept", "*/*")
-	resp, err := httpClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -67,11 +72,21 @@ type detectResult struct {
 
 // detectIPv4 并发查多个源，至少两家一致才采信，避免单点抖动误判换 IP。
 func detectIPv4() detectResult {
+	return detectIPv4With(httpClient, 2, true)
+}
+
+// detectIPv4With 可以指定客户端（代理探测时传入走代理的客户端）与采信门槛。
+//
+//	quorum  至少几家一致才采信
+//	allowFake 是否响应 IPWATCH_FAKE_IP（只有直连检测才用，避免代理结果被假数据污染）
+func detectIPv4With(client *http.Client, quorum int, allowFake bool) detectResult {
 	// 截图/测试用：把检测结果替换成指定 IP，避免把自己的真实公网 IP 拍进截图。
 	// 只在设置了环境变量时生效，正常使用完全无感。
-	if fake := os.Getenv("IPWATCH_FAKE_IP"); fake != "" {
-		if net.ParseIP(fake).To4() != nil {
-			return detectResult{ip: fake, agree: len(sources), ok: len(sources)}
+	if allowFake {
+		if fake := os.Getenv("IPWATCH_FAKE_IP"); fake != "" {
+			if net.ParseIP(fake).To4() != nil {
+				return detectResult{ip: fake, agree: len(sources), ok: len(sources)}
+			}
 		}
 	}
 	var (
@@ -84,7 +99,7 @@ func detectIPv4() detectResult {
 		wg.Add(1)
 		go func(u string) {
 			defer wg.Done()
-			txt, err := fetchText(u)
+			txt, err := fetchTextWith(client, u)
 			ip := ""
 			if err == nil {
 				ip = pickIPv4(txt)
@@ -113,7 +128,7 @@ func detectIPv4() detectResult {
 			best, n = ip, c
 		}
 	}
-	if n >= 2 || len(counts) == 1 {
+	if n >= quorum || len(counts) == 1 {
 		return detectResult{ip: best, agree: n, ok: len(got), errs: errs}
 	}
 	return detectResult{agree: n, ok: len(got), errs: errs}

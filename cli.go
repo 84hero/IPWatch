@@ -168,3 +168,39 @@ func cmdWatch(sec int) {
 		time.Sleep(time.Duration(sec) * time.Second)
 	}
 }
+
+// ---------------------------------------------------------------- 代理检测输出
+
+// printProxyReport 打印一次代理探测结果（直连 / 出口 / 是否有区别）
+func printProxyReport(st ProxyState) {
+	line := strings.Repeat("─", 58)
+	fmt.Println(line)
+	fmt.Printf("  %s%s\n", padLabel(T("cli.proxy"), 14), proxySummary(st))
+	if st.DirectIP != "" {
+		fmt.Printf("  %s%s\n", padLabel(T("proxy.direct"), 14), st.DirectIP)
+	}
+	if st.OK {
+		if g := geoText(st.ExitGeo); g != "—" {
+			fmt.Printf("  %s%s\n", padLabel(T("cli.geo"), 14), g)
+		}
+	}
+	fmt.Printf("  %s%dms\n", padLabel(T("cli.lat"), 14), st.Latency)
+	fmt.Println(line)
+}
+
+// cmdProxyScan 扫描本机常见代理端口
+func cmdProxyScan() {
+	list := scanLocalProxies()
+	if len(list) == 0 {
+		fmt.Println(T("cli.proxy_none"))
+		return
+	}
+	var addrs []string
+	for _, st := range list {
+		addrs = append(addrs, st.Addr)
+	}
+	fmt.Println(Tf("proxy.scanned", len(list), strings.Join(addrs, ", ")))
+	for _, st := range list {
+		fmt.Printf("  %-18s%-8s%4dms\n", st.Addr, strings.ToUpper(st.Type), st.Latency)
+	}
+}

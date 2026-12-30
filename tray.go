@@ -163,6 +163,7 @@ func (a *App) trayMenu() {
 	add(1, T("tray.show"))
 	add(2, T("tray.copy"))
 	add(3, T("tray.open"))
+	add(6, T("tray.proxy"))
 	pAppendMenu.Call(menu, 0x800, 0, 0) // MF_SEPARATOR
 
 	// 语言子菜单：当前语言打勾

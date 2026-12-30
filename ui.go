@@ -53,6 +53,23 @@ type App struct {
 	askX     rectT
 	askHover int // 0 无，1 收进托盘，2 退出，3 关闭弹层
 
+	// 代理检测面板（主界面一行 + 弹层）
+	proxy       *ProxyState
+	proxyBusy   bool
+	proxyAddr   string // 配置里的代理地址（缓存下来，绘制时不去抢 storeMu）
+	proxyLine   rectT
+	proxyOpen   bool
+	proxyBuf    string
+	proxyMsg    string
+	sysProxy    string
+	proxyPanel  rectT
+	proxyField  rectT
+	proxyScan   rectT
+	proxySave   rectT
+	proxyCancel rectT
+	proxyX      rectT
+	proxyHover  int // 0 无，1 扫描，2 保存，3 取消，4 关闭
+
 	fIP, fBadge, fLabel, fVal, fBig, fBtn, fTitle, fRow, fCap uintptr
 
 	// 托盘

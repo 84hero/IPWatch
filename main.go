@@ -25,6 +25,7 @@ func main() {
 	mode := "gui"
 	intervalSet := false
 	watchSec := 0
+	proxyArg := ""
 	for i := 1; i < len(os.Args); i++ {
 		switch os.Args[i] {
 		case "--cli":
@@ -40,6 +41,14 @@ func main() {
 					i++
 				}
 			}
+		case "--proxy":
+			if i+1 < len(os.Args) {
+				proxyArg = os.Args[i+1]
+				mode = "proxy"
+				i++
+			}
+		case "--proxy-scan":
+			mode = "proxyscan"
 		case "--interval":
 			if i+1 < len(os.Args) {
 				if v, err := strconv.Atoi(os.Args[i+1]); err == nil {
@@ -80,11 +89,26 @@ func main() {
 	attachConsole()
 	switch mode {
 	case "cli":
-		printReport(check())
+		r := check()
+		printReport(r)
+		if proxyConfigured() {
+			host, port, typ := proxySpec()
+			printProxyReport(probeProxy(host, port, typ, r.IP))
+		}
 	case "list":
 		cmdList()
 	case "watch":
 		cmdWatch(watchSec)
+	case "proxy":
+		host, port, typ, err := parseProxySpec(proxyArg)
+		if err != nil {
+			fmt.Println(T("proxy.bad_addr"))
+			return
+		}
+		setProxySpec(host, port, typ)
+		printProxyReport(probeProxy(host, port, typ, detectIPv4().ip))
+	case "proxyscan":
+		cmdProxyScan()
 	default:
 		fmt.Println(T("cli.title"))
 		fmt.Println("  IPWatch.exe              " + T("cli.help_gui"))
@@ -92,6 +116,8 @@ func main() {
 		fmt.Println("  IPWatch.exe --watch[N]   " + T("cli.help_watch"))
 		fmt.Println("  IPWatch.exe --list       " + T("cli.help_list"))
 		fmt.Println("  IPWatch.exe --interval N " + T("cli.help_interval"))
+		fmt.Println("  IPWatch.exe --proxy 127.0.0.1:7890   " + T("cli.help_proxy"))
+		fmt.Println("  IPWatch.exe --proxy-scan             " + T("cli.help_proxy_scan"))
 		fmt.Println("  IPWatch.exe --lang zh|en|ja|ko   " + T("cli.help_lang"))
 		fmt.Println("  IPWatch.exe --theme auto|dark|light   " + T("cli.help_theme"))
 	}

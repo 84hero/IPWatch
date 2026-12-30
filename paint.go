@@ -81,6 +81,22 @@ func (a *App) layout() {
 	a.askQuit = rectT{px + pw - S(20) - qw, py + ph - S(20) - qh, px + pw - S(20), py + ph - S(20)}
 	a.askTray = rectT{a.askQuit.left - S(10) - qw, a.askQuit.top, a.askQuit.left - S(10), a.askQuit.bottom}
 	a.askX = rectT{px + pw - S(32), py + S(8), px + pw - S(8), py + S(32)}
+
+	// 主界面「代理」行：放在两行说明下面
+	my := S(200) + S(96) + S(18)
+	a.proxyLine = rectT{pad, my + S(40), w - pad, my + S(62)}
+
+	// 代理检测弹层
+	ppw, pph := S(560), S(344)
+	ppx := (a.w - ppw) / 2
+	ppy := a.capH + (a.h-a.capH-pph)/2
+	a.proxyPanel = rectT{ppx, ppy, ppx + ppw, ppy + pph}
+	a.proxyField = rectT{ppx + S(20), ppy + S(70), ppx + ppw - S(20), ppy + S(70) + S(38)}
+	btnY := ppy + pph - S(20) - S(36)
+	a.proxyScan = rectT{ppx + S(20), btnY, ppx + S(20) + S(168), btnY + S(36)}
+	a.proxyCancel = rectT{a.proxyScan.right + S(10), btnY, a.proxyScan.right + S(10) + S(94), btnY + S(36)}
+	a.proxySave = rectT{ppx + ppw - S(20) - S(136), btnY, ppx + ppw - S(20), btnY + S(36)}
+	a.proxyX = rectT{ppx + ppw - S(32), ppy + S(8), ppx + ppw - S(8), ppy + S(32)}
 }
 
 func (a *App) paint(hdc uintptr) {
@@ -250,8 +266,29 @@ func (a *App) paint(hdc uintptr) {
 		a.text(mem, a.fLabel, colDim, pad, my+S(20), a.last.ErrDetail)
 	}
 
+	// ---- 代理行（点一下打开「代理检测」）
+	{
+		txt, kind := proxyLineText(a.proxyAddr, a.proxy, a.proxyBusy)
+		color := colDim
+		switch kind {
+		case "ok":
+			color = colGreen
+		case "warn":
+			color = colMuted
+		case "err":
+			color = colRed
+		case "busy":
+			color = colMuted
+		}
+		if a.hover == 6 {
+			color = colAccent
+		}
+		clip := rectT{pad, a.proxyLine.top - S(2), w - pad, a.proxyLine.bottom + S(2)}
+		a.textClip(mem, a.fLabel, color, clip, pad, a.proxyLine.top, clipRunes(txt, 110))
+	}
+
 	// ---- 历史表
-	ty := my + S(48)
+	ty := my + S(82)
 	a.text(mem, a.fLabel, colMuted, pad, ty, T("hist.title"))
 	headY := ty + S(22)
 	colIP := pad
@@ -304,6 +341,9 @@ func (a *App) paint(hdc uintptr) {
 	pSetViewportOrgEx.Call(mem, 0, 0, 0)
 	if a.askOpen {
 		a.paintAsk(mem)
+	}
+	if a.proxyOpen {
+		a.paintProxy(mem)
 	}
 	pBitBlt.Call(hdc, 0, 0, uintptr(w), uintptr(h), mem, 0, 0, SRCCOPY)
 }

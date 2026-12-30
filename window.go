@@ -36,6 +36,9 @@ func (a *App) hitTest(x, y int32) int {
 	if inRect(a.boxRect, x, y) {
 		return 5
 	}
+	if inRect(a.proxyLine, x, y) {
+		return 6
+	}
 	return -1
 }
 
@@ -178,6 +181,14 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 		}
 	case WM_MOUSEMOVE:
 		x, y := int32(int16(lparam&0xffff)), int32(int16((lparam>>16)&0xffff))
+		if a.proxyOpen {
+			h := a.proxyHoverAt(x, y)
+			if h != a.proxyHover {
+				a.proxyHover = h
+				a.invalidate()
+			}
+			return 0
+		}
 		if a.askOpen {
 			h := 0
 			switch {
@@ -221,6 +232,10 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 		return 0
 	case WM_LBUTTONUP:
 		x, y := int32(int16(lparam&0xffff)), int32(int16((lparam>>16)&0xffff))
+		if a.proxyOpen {
+			a.proxyClick(x, y)
+			return 0
+		}
 		if a.askOpen {
 			switch {
 			case inRect(a.askTray, x, y):
@@ -250,6 +265,7 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 		case 0:
 			a.countdown = a.interval
 			a.startCheck()
+			a.probeIfStale()
 		case 1:
 			a.copyIP()
 		case 2:
@@ -262,6 +278,8 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 			a.editing = true
 			a.editBuf = strconv.Itoa(a.interval)
 			a.invalidate()
+		case 6:
+			a.openProxy()
 		default:
 			if a.editing {
 				if v, err := strconv.Atoi(a.editBuf); err == nil {
@@ -291,6 +309,10 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 		}
 		return 0
 	case WM_CHAR:
+		if a.proxyOpen {
+			a.proxyKey(wparam)
+			return 0
+		}
 		if a.askOpen {
 			if wparam == VK_ESCAPE {
 				a.askOpen = false
@@ -349,6 +371,8 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 			a.openDir()
 		case 5:
 			a.resetCloseAsk()
+		case 6:
+			a.openProxy()
 		case 4:
 			a.quitApp()
 		case 10, 11, 12, 13: // 语言：中文 / English / 日本語 / 한국어
@@ -467,6 +491,14 @@ func runGUI() {
 		time.Sleep(150 * time.Millisecond)
 		app.startCheck()
 	}()
+	// 配置过代理的话，启动时顺手探一次（只影响「代理检测」那一行）
+	if host, port, _ := proxySpec(); port > 0 {
+		app.proxyAddr = proxyAddr(host, port)
+		go func() {
+			time.Sleep(800 * time.Millisecond)
+			app.startProxyProbe()
+		}()
+	}
 
 	var m msgT
 	for {

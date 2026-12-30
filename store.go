@@ -65,6 +65,15 @@ type Config struct {
 	Lang string `json:"lang,omitempty"`
 	// Theme 主题：auto / dark / light
 	Theme string `json:"theme,omitempty"`
+	// Proxy 代理探测地址（只影响「代理检测」，不影响直连 IP 与历史记录）
+	Proxy *ProxyCfg `json:"proxy,omitempty"`
+}
+
+// ProxyCfg 本地代理地址；host 缺省 127.0.0.1，type 缺省 auto（自动认 HTTP / SOCKS5）
+type ProxyCfg struct {
+	Host string `json:"host,omitempty"`
+	Port int    `json:"port,omitempty"`
+	Type string `json:"type,omitempty"`
 }
 
 // History 是 history.json 的内容（历史记录，务必保留）
@@ -88,6 +97,11 @@ type Store struct {
 	CloseAction string
 	Lang        string
 	Theme       string
+
+	// 代理探测：只用于「代理检测」面板，直连检测与历史记录不受影响
+	ProxyHost string
+	ProxyPort int
+	ProxyType string
 
 	cfgDirty bool
 	geoDirty bool
@@ -120,20 +134,20 @@ func loadStore() *Store {
 	var cfg Config
 	cfgOK := false
 	if b, err := os.ReadFile(cfgFile); err == nil {
-		if json.Unmarshal(b, &cfg) == nil {
+		if json.Unmarshal(stripBOM(b), &cfg) == nil {
 			cfgOK = true
 		}
 	}
 	var hist History
 	histOK := false
 	if b, err := os.ReadFile(histFile); err == nil {
-		if json.Unmarshal(b, &hist) == nil {
+		if json.Unmarshal(stripBOM(b), &hist) == nil {
 			histOK = true
 		}
 	}
 	var cache GeoCache
 	if b, err := os.ReadFile(geoFile); err == nil {
-		if json.Unmarshal(b, &cache) == nil && cache.Geo != nil {
+		if json.Unmarshal(stripBOM(b), &cache) == nil && cache.Geo != nil {
 			s.Geo = cache.Geo
 		}
 	}
@@ -147,6 +161,11 @@ func loadStore() *Store {
 		s.CloseAction = cfg.CloseAction
 		s.Lang = cfg.Lang
 		s.Theme = cfg.Theme
+		if cfg.Proxy != nil {
+			s.ProxyHost = cfg.Proxy.Host
+			s.ProxyPort = cfg.Proxy.Port
+			s.ProxyType = cfg.Proxy.Type
+		}
 	}
 
 	// 旧版本只有单个 ipwatch.json：读出来拆成三个文件，原文件留作备份
@@ -200,6 +219,14 @@ func migrateLegacy(s *Store) {
 	_ = os.Rename(legacyFile, legacyFile+".v1.bak")
 }
 
+// stripBOM 去掉记事本等编辑器写进去的 UTF-8 BOM，否则整个 config.json 会被当成解析失败
+func stripBOM(b []byte) []byte {
+	if len(b) >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF {
+		return b[3:]
+	}
+	return b
+}
+
 func clampInterval(v int) int {
 	if v == 0 {
 		return defaultInterval
@@ -220,8 +247,12 @@ func saveStore(s *Store) {
 	// 历史记录每次都写（它随时在变，也是最不能丢的）
 	writeJSON(histFile, History{Schema: schemaVersion, Updated: s.Updated, Sessions: s.Sessions})
 	if s.cfgDirty {
+		var pc *ProxyCfg
+		if s.ProxyPort > 0 {
+			pc = &ProxyCfg{Host: s.ProxyHost, Port: s.ProxyPort, Type: s.ProxyType}
+		}
 		if writeJSON(cfgFile, Config{Schema: schemaVersion, Interval: s.Interval,
-			CloseAction: s.CloseAction, Lang: s.Lang, Theme: s.Theme}) {
+			CloseAction: s.CloseAction, Lang: s.Lang, Theme: s.Theme, Proxy: pc}) {
 			s.cfgDirty = false
 		}
 	}
