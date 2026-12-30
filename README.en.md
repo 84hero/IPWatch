@@ -154,9 +154,11 @@ Only two outcomes matter:
 Deliberate choices:
 
 - **Probe only, never re-route**: this check does not push the whole app through the proxy — the direct IP and the direct history keep working exactly as before;
+- **Proxy probes use overseas echo services only**: Clash / v2rayN / sing-box ship with rule mode on, so anything inside mainland China goes direct. Ask a domestic service (`ip.3322.net`, `ddns.oray.com`, …) for "my IP" through such a proxy and it answers with your **direct** IP; those sources outnumbered the tunneled ones, so the vote turned "proxy in effect" into "same as direct". The proxy path therefore only uses `api.ipify.org`, `ipv4.icanhazip.com`, `ipinfo.io/ip`, `ifconfig.me/ip` and `checkip.amazonaws.com`, so the request really goes through the tunnel;
 - **Proxy records kept apart**: the exit IP goes into `proxySessions` only, **never counted in "seen before"**, so your direct records are never polluted;
 - The settings live in the `proxy` field of `config.json` (`host` defaults to `127.0.0.1`) and come back on the next launch;
-- **SOCKS5 (including username/password auth)** and **HTTP CONNECT (including Basic auth)** are both supported, handshake implemented in-tree, no third-party library.
+- **SOCKS5 (including username/password auth)** and **HTTP CONNECT (including Basic auth)** are both supported, handshake implemented in-tree, no third-party library;
+- The exit IP's location is looked up at `ip-api.com` directly first and retried through the proxy when the direct lookup fails.
 
 ## Privacy
 

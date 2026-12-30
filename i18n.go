@@ -238,7 +238,7 @@ var catalog = map[string][4]string{
 	"proxy.off":          {"代理：未启用 · 点这里设置", "Proxy: not set · click to configure", "プロキシ：未設定 · ここをクリックで設定", "프록시: 미설정 · 클릭하여 설정"},
 	"proxy.checking":     {"代理：%s · 检测中…", "Proxy: %s · checking…", "プロキシ：%s · 確認中…", "프록시: %s · 확인 중…"},
 	"proxy.ok":           {"代理：%s · %s · 出口 %s", "Proxy: %s · %s · exit %s", "プロキシ：%s · %s · 出口 %s", "프록시: %s · %s · 출구 %s"},
-	"proxy.same":         {"与直连相同（没走代理或透明代理）", "same as direct (unused / transparent)", "直結と同じ（未経由または透過）", "직결과 동일 (미경유 또는 투명)"},
+	"proxy.same":         {"与直连相同（分流规则走了直连，或代理未生效）", "same as direct (rule-based bypass, or proxy not in effect)", "直結と同じ（ルールで直結、または未適用）", "직결과 동일 (규칙상 직결 또는 미적용)"},
 	"proxy.diff":         {"与直连不同，代理已生效", "differs from direct — proxy in effect", "直結と異なる（プロキシ有効）", "직결과 다름 (프록시 적용됨)"},
 	"proxy.fail":         {"代理：%s · 不可用：%s", "Proxy: %s · unavailable: %s", "プロキシ：%s · 利用不可：%s", "프록시: %s · 사용 불가: %s"},
 	"proxy.type":         {"类型", "Type", "種別", "유형"},

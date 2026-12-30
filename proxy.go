@@ -426,7 +426,8 @@ func probeProxy(host string, port int, typ, user, pass, directIP string) ProxySt
 		cl = httpProxyClient(host, port, user, pass, 6*time.Second)
 	}
 
-	d := detectIPv4With(cl, 2, false)
+	// 只用境外回显源：代理客户端的分流规则会把国内源直连，混进来就探不出真出口
+	d := detectIPv4With(cl, proxySources, 2, false)
 	if d.ip == "" {
 		st.Err = T("proxy.err_noexit")
 		return st
@@ -434,7 +435,11 @@ func probeProxy(host string, port int, typ, user, pass, directIP string) ProxySt
 	st.ExitIP = d.ip
 	st.OK = true
 	st.Same = directIP != "" && d.ip == directIP
-	if g, ok := fetchGeo(d.ip); ok {
+	g, ok := fetchGeo(d.ip)
+	if !ok { // 直连查不到归属地时，借代理再查一次
+		g, ok = fetchGeoWith(cl, d.ip)
+	}
+	if ok {
 		st.ExitGeo = g
 	}
 	// 出口和直连不同的才有意义：记进「最近记录」，类型显示为代理
