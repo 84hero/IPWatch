@@ -13,7 +13,7 @@ IPWatch sits in the tray (menu bar on macOS), records every change the moment it
 - UI in **English / 中文 / 日本語 / 한국어**, follows the system language or switch manually
 - Theme: follow system / dark / light
 - Live duration ticking every second — no need to open a browser
-- **Proxy check**: point it at a local proxy (`127.0.0.1:7890` for Clash, `1080` for SOCKS5) and see the protocol, handshake time, exit IP, and whether that exit matches your direct address
+- **Proxy check**: type (auto / HTTP / SOCKS5) + IP + port + optional username/password, and see the handshake time, the exit IP and whether that exit matches your direct address. A differing exit is recorded in the recent list as type "Proxy".
 
 ---
 
@@ -35,9 +35,9 @@ IPWatch sits in the tray (menu bar on macOS), records every change the moment it
 
 ![English + light](assets/screenshot-en-light.png)
 
-**Proxy check**: type a local proxy address (`127.0.0.1:7890` or just `1080`), it figures out HTTP vs SOCKS5 by itself, measures the handshake and reports the exit IP — plus whether that exit is the same address sites see when you go direct:
+**Proxy settings**: type (auto / HTTP / SOCKS5), IP, port, username and password — "Detect & fill" probes the usual local ports and fills the address in for you:
 
-![proxy check](assets/screenshot-proxy.png)
+![proxy settings](assets/screenshot-proxy.png)
 
 ---
 
@@ -69,8 +69,8 @@ xattr -dr com.apple.quarantine /Applications/IPWatch.app
 - Top row: the current IP and a badge — **brand new** (green, never seen before) or **seen before · #N** (red, with the previous session's start/end and duration underneath).
 - Three cards: current session duration, first check time, location / ISP.
 - A **proxy** line: "not set · click to configure" until you configure one; then `address · protocol · exit IP` plus whether that exit equals your direct address. Clicking the line opens the proxy panel.
-- **Recent sessions**: the last 7 sessions, each with count, duration and start/end.
-- Three buttons bottom right: **Check now**, **Copy IP**, **Open data folder**.
+- **Recent sessions**: the last 7 sessions, each with **type** (direct / proxy), count, duration and start/end. An exit IP seen through a proxy shows up here too, marked "Proxy", so it never mixes with your direct records.
+- Four buttons bottom right: **Check now**, **Copy IP**, **Open data folder**, **Proxy**.
 - Top right `− 15 +` changes the polling interval (3–3600 s); it applies immediately and is remembered across restarts.
 - Closing the window: the first time it asks "hide to tray / quit" and remembers the answer; afterwards ✕ just does that. "Ask again on close" in the tray menu resets it.
 - Tray icon (menu bar on macOS): left-click brings the window back; right-click for show, copy IP, open data folder, **Language**, **Theme**, ask again on close, quit.
@@ -94,8 +94,8 @@ Three files, one job each:
 
 | File | Contents | Can I delete it? |
 |---|---|---|
-| `history.json` | every session per IP (`ip` / start / end / checks) | **Don't** — that's your history |
-| `config.json` | polling interval, close action, UI language, theme, proxy address | Deleting resets to defaults (15 s, ask again, follow system, no proxy) |
+| `history.json` | every session per IP (`ip` / start / end / checks / kind); proxy exits live separately in `proxySessions` | **Don't** — that's your history |
+| `config.json` | polling interval, close action, UI language, theme, proxy settings (type / IP / port / username / password) | Deleting resets to defaults (15 s, ask again, follow system, no proxy) |
 | `geo.json` | location cache (per IP + language) | Safe to delete, it just re-queries |
 
 Writes go to a `.tmp` file first and are then renamed, so a power cut loses at most the very last check. To back up, copy `history.json`.
@@ -118,7 +118,7 @@ IPWatch --list          summary of every IP ever seen
 IPWatch --interval 30   set the polling interval to 30 seconds
 IPWatch --lang en       UI language: zh / en / ja / ko
 IPWatch --theme dark    theme: auto / dark / light
-IPWatch --proxy 127.0.0.1:7890   check this proxy and save it to config
+IPWatch --proxy 127.0.0.1:7890   check this proxy and save it to config (use user:pass@127.0.0.1:7890 for auth)
 IPWatch --proxy-scan             scan common local proxy ports (7890 / 1080 / 10808 …)
 ```
 
@@ -128,7 +128,7 @@ IPWatch --proxy-scan             scan common local proxy ports (7890 / 1080 / 10
 .\IPWatch.exe --cli > ip.txt
 ```
 
-Once a proxy is configured, `--cli` appends a comparison block, so you can see at a glance which IP a browser behind that proxy would present.
+Once a proxy is configured, `--cli` appends a comparison block showing the direct address and the proxy exit side by side.
 
 ---
 
@@ -142,28 +142,29 @@ Location and ISP come from `ip-api.com` in the UI language (a Chinese UI gets Ch
 
 Rebooting the modem changes your **direct** address, but if your browser runs through a proxy, sites see the proxy's exit IP — often a completely different address. That makes "did my new IP actually change anything?" hard to answer. The proxy check puts the two numbers side by side:
 
-1. Click the **proxy** line in the window (or "Proxy check…" in the tray menu);
-2. Type `127.0.0.1:7890`, `1080`, or hit **Scan local ports** (checks 7890 / 7891 / 7897 / 1080 / 10808 / 10809 / 8889 / 8080 and a few more);
-3. The panel shows the protocol (HTTP / SOCKS5 detected automatically), TCP handshake time, whether it works, the **exit IP** with its location, and whether that exit matches your direct IP.
+1. Click **Proxy** at the bottom right of the window (or the **proxy** line above, or "Proxy settings…" in the tray menu);
+2. Fill in **type** (auto / HTTP / SOCKS5), **IP**, **port**, and the proxy's **username / password** if it needs one — or hit **Detect & fill**, which probes 7890 / 7891 / 7897 / 1080 / 10808 / 10809 / 8889 / 8080 and a few more, then fills the address in;
+3. The panel shows the protocol (resolved on the spot when type is auto), TCP handshake time, whether it works, the **exit IP** with its location, and the `direct → exit` pair.
 
 Only two outcomes matter:
 
-- **Differs from direct** — the proxy is really in the path; that exit IP is what sites see from your browser;
-- **Same as direct** — the proxy isn't taking over (rule mode went direct, or it's a transparent proxy), so sites still see your broadband IP.
+- **Differs from direct** — the proxy is in effect, that exit IP is what the proxied requests expose, and it is recorded in the recent list as type "Proxy";
+- **Same as direct** — the proxy isn't taking over (rule mode went direct, or it's a transparent proxy), so you still see your broadband IP; nothing is recorded in that case.
 
 Deliberate choices:
 
-- **Probe only, never re-route**: this check does not push the whole app through the proxy — the direct IP and the history keep working exactly as before;
-- **History records direct IPs only**: the proxy exit IP never enters `history.json`, so "how many sessions have I had" is never polluted by a proxy address;
-- The address lives in the `proxy` field of `config.json` (`host` defaults to `127.0.0.1`) and comes back on the next launch;
-- SOCKS5 (no auth) and HTTP CONNECT are both supported; the SOCKS5 handshake is implemented in-tree, so no third-party library is pulled in.
+- **Probe only, never re-route**: this check does not push the whole app through the proxy — the direct IP and the direct history keep working exactly as before;
+- **Proxy records kept apart**: the exit IP goes into `proxySessions` only, **never counted in "seen before"**, so your direct records are never polluted;
+- The settings live in the `proxy` field of `config.json` (`host` defaults to `127.0.0.1`) and come back on the next launch;
+- **SOCKS5 (including username/password auth)** and **HTTP CONNECT (including Basic auth)** are both supported, handshake implemented in-tree, no third-party library.
 
 ## Privacy
 
 - The only outbound traffic is "what is my IP" against those endpoints: no telemetry, no reporting, no update checks.
 - The location lookup sends your **current public IP** to `ip-api.com`; if you'd rather not, stay offline or raise the interval.
 - All history stays in that single `history.json` on your own machine.
-- The proxy check only runs when you open its panel: those "what is my IP" requests are sent through the proxy you typed, and the exit IP's location is looked up at `ip-api.com` too. The address itself is never sent anywhere else.
+- The proxy check only runs when you open its panel (plus a refresh on startup for an already configured proxy): those "what is my IP" requests are sent through the proxy you typed, and the exit IP's location is looked up at `ip-api.com` too.
+- The proxy **username / password are written to your local `config.json` only** — never into history, never reported, never sent anywhere else.
 
 ## Known limitations
 
@@ -172,8 +173,8 @@ Deliberate choices:
 - All five IP sources are free public services and occasionally misbehave; with no network at all the UI shows "check failed".
 - The window has a fixed size — not resizable, not maximizable.
 - "Follow system" theme is live on Windows; on macOS it needs a window reopen after the system switches appearance.
-- The proxy panel is Windows-UI only for now; on macOS / Linux the same check is available through `--proxy`, `--proxy-scan` and `--cli`.
-- Proxies are limited to reachable **SOCKS5 (no auth)** and **HTTP CONNECT**; username/password proxies are not supported yet.
+- The proxy settings panel is Windows-UI only for now; on macOS / Linux the same check is available through `--proxy`, `--proxy-scan` and `--cli`.
+- Proxies are limited to reachable SOCKS5 and HTTP CONNECT; SOCKS5 auth means username/password only (no GSSAPI and friends).
 
 ---
 

@@ -93,7 +93,7 @@ func cmdList() {
 	storeMu.Lock()
 	defer storeMu.Unlock()
 	s := store
-	if len(s.Sessions) == 0 {
+	if len(s.Sessions) == 0 && len(s.ProxySessions) == 0 {
 		fmt.Println(T("cli.no_records"))
 		return
 	}
@@ -123,20 +123,52 @@ func cmdList() {
 		}
 	}
 	sort.Slice(keys, func(i, j int) bool { return m[keys[i]].last > m[keys[j]].last })
-	if curLang == langEN {
-		fmt.Printf(T("cli.list_head_en")+"\n", len(keys), plural(len(keys), "", "s"))
-	} else {
-		fmt.Println(Tf("cli.list_head", len(keys)))
-	}
-	fmt.Println(T("cli.list_col"))
-	for _, k := range keys {
-		a := m[k]
-		flag := ""
-		if a.count > 1 {
-			flag = "  " + T("cli.multi")
+	if len(keys) > 0 {
+		if curLang == langEN {
+			fmt.Printf(T("cli.list_head_en")+"\n", len(keys), plural(len(keys), "", "s"))
+		} else {
+			fmt.Println(Tf("cli.list_head", len(keys)))
 		}
-		fmt.Printf("%-18s%-8d%-18s%s → %s%s\n", a.ip, a.count, fmtDurShort(a.total),
-			fmtTS(a.first), fmtTS(a.last), flag)
+		fmt.Println(T("cli.list_col"))
+		for _, k := range keys {
+			a := m[k]
+			flag := ""
+			if a.count > 1 {
+				flag = "  " + T("cli.multi")
+			}
+			fmt.Printf("%-18s%-8d%-18s%s → %s%s\n", a.ip, a.count, fmtDurShort(a.total),
+				fmtTS(a.first), fmtTS(a.last), flag)
+		}
+	}
+
+	// 代理出口记录单独列一段，和直连记录分开看
+	if len(s.ProxySessions) > 0 {
+		pm := map[string]*agg{}
+		var pk []string
+		for _, ss := range s.ProxySessions {
+			a := pm[ss.IP]
+			if a == nil {
+				a = &agg{ip: ss.IP, first: ss.Start, last: ss.End}
+				pm[ss.IP] = a
+				pk = append(pk, ss.IP)
+			}
+			a.count++
+			a.total += ss.End - ss.Start
+			if ss.Start < a.first {
+				a.first = ss.Start
+			}
+			if ss.End > a.last {
+				a.last = ss.End
+			}
+		}
+		sort.Slice(pk, func(i, j int) bool { return pm[pk[i]].last > pm[pk[j]].last })
+		fmt.Println()
+		fmt.Println(T("kind.proxy") + " · " + Tf("cli.list_head", len(pk)))
+		for _, k := range pk {
+			a := pm[k]
+			fmt.Printf("%-18s%-8d%-18s%s → %s\n", a.ip, a.count, fmtDurShort(a.total),
+				fmtTS(a.first), fmtTS(a.last))
+		}
 	}
 }
 
@@ -185,6 +217,9 @@ func printProxyReport(st ProxyState) {
 		}
 	}
 	fmt.Printf("  %s%dms\n", padLabel(T("cli.lat"), 14), st.Latency)
+	if st.OK && !st.Same {
+		fmt.Printf("  %s%s\n", padLabel(T("cli.total"), 14), T("cli.proxy_recorded"))
+	}
 	fmt.Println(line)
 }
 

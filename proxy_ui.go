@@ -4,15 +4,69 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
-// 代理检测面板：输入本机代理地址、自动扫端口、显示出口 IP 与直连的差别
+// 代理配置面板：类型 / IP / 端口 / 用户名 / 密码 + 自动检测回填 + 导出结果
 
 const proxyChars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_/"
+
+// ---------------------------------------------------------------- 字段读写
+
+// proxyBuf 返回第 i 个输入框的缓冲区指针：0 IP / 1 端口 / 2 用户名 / 3 密码
+func (a *App) proxyBuf(i int) *string {
+	switch i {
+	case 0:
+		return &a.proxyIP
+	case 1:
+		return &a.proxyPort
+	case 2:
+		return &a.proxyUser
+	case 3:
+		return &a.proxyPass
+	}
+	return &a.proxyIP
+}
+
+func (a *App) proxyFieldLabel(i int) string {
+	switch i {
+	case 0:
+		return T("proxy.host")
+	case 1:
+		return T("proxy.port")
+	case 2:
+		return T("proxy.user")
+	}
+	return T("proxy.pass")
+}
+
+func (a *App) proxyFieldPlaceholder(i int) string {
+	switch i {
+	case 0:
+		return "127.0.0.1"
+	case 1:
+		return "7890"
+	case 2:
+		return T("proxy.optional")
+	}
+	return T("proxy.optional")
+}
+
+// proxyTypes 面板上三个类型选项的取值
+var proxyTypes = [3]string{"auto", "http", "socks5"}
+
+func (a *App) proxyTypeIndex() int {
+	for i, t := range proxyTypes {
+		if t == a.proxyType {
+			return i
+		}
+	}
+	return 0
+}
 
 // ---------------------------------------------------------------- 交互
 
@@ -23,13 +77,26 @@ func (a *App) openProxy() {
 	a.proxyOpen = true
 	a.proxyHover = 0
 	a.proxyMsg = ""
+	a.proxyFocus = -1
 	a.sysProxy = systemProxySpec()
-	if a.proxyBuf == "" {
-		switch {
-		case a.proxyAddr != "":
-			a.proxyBuf = a.proxyAddr
-		case a.sysProxy != "":
-			a.proxyBuf = a.sysProxy
+
+	// 面板每次都按配置回填（配置才是唯一事实，关掉不保存就等于放弃这次修改）
+	host, port, typ, user, pass := proxySpec()
+	a.proxyType = normalizeProxyType(typ)
+	a.proxyUser, a.proxyPass = user, pass
+	if port > 0 {
+		a.proxyIP = host
+		a.proxyPort = strconv.Itoa(port)
+	} else {
+		a.proxyIP, a.proxyPort = "", ""
+		// 没配过但系统里有代理，先把地址填进去，省得手动敲
+		if a.sysProxy != "" {
+			if h, p, _, u, pw, err := parseProxySpec(a.sysProxy); err == nil {
+				a.proxyIP, a.proxyPort = h, strconv.Itoa(p)
+				if u != "" || pw != "" {
+					a.proxyUser, a.proxyPass = u, pw
+				}
+			}
 		}
 	}
 	a.invalidate()
@@ -38,13 +105,24 @@ func (a *App) openProxy() {
 func (a *App) closeProxy() {
 	a.proxyOpen = false
 	a.proxyHover = 0
+	a.proxyFocus = -1
 	a.proxyMsg = ""
 	a.invalidate()
 }
 
 func (a *App) proxyHoverAt(x, y int32) int {
+	for i, r := range a.proxyTypePills {
+		if inRect(r, x, y) {
+			return 5 + i
+		}
+	}
+	for i, r := range a.proxyFields {
+		if inRect(r, x, y) {
+			return 8 + i
+		}
+	}
 	switch {
-	case inRect(a.proxyScan, x, y):
+	case inRect(a.proxyFill, x, y):
 		return 1
 	case inRect(a.proxySave, x, y):
 		return 2
@@ -52,8 +130,6 @@ func (a *App) proxyHoverAt(x, y int32) int {
 		return 3
 	case inRect(a.proxyX, x, y):
 		return 4
-	case inRect(a.proxyField, x, y):
-		return 5
 	}
 	return 0
 }
@@ -63,17 +139,30 @@ func (a *App) proxyClick(x, y int32) {
 		a.closeProxy() // 点面板外面 = 关掉
 		return
 	}
-	switch a.proxyHoverAt(x, y) {
-	case 1:
-		a.proxyScanLocal()
-	case 2:
+	h := a.proxyHoverAt(x, y)
+	switch {
+	case h >= 8:
+		a.proxyFocus = h - 8
+		a.proxyMsg = ""
+		a.invalidate()
+	case h >= 5:
+		a.proxyType = proxyTypes[h-5]
+		a.proxyFocus = -1
+		a.proxyMsg = ""
+		a.invalidate()
+	case h == 1:
+		a.proxyAutoFill()
+	case h == 2:
 		a.proxySaveAndCheck()
-	case 3, 4:
+	case h == 3, h == 4:
 		a.closeProxy()
+	default:
+		a.proxyFocus = -1
+		a.invalidate()
 	}
 }
 
-// proxyKey 面板里的键盘输入：只收地址字符，Enter 检测，Esc 关闭
+// proxyKey 面板里的键盘输入：Tab 换栏，Enter 保存并检测，Esc 关闭，Ctrl+V 粘贴
 func (a *App) proxyKey(wparam uintptr) {
 	switch wparam {
 	case VK_ESCAPE:
@@ -82,44 +171,81 @@ func (a *App) proxyKey(wparam uintptr) {
 	case VK_RETURN:
 		a.proxySaveAndCheck()
 		return
-	case VK_BACK:
-		if len(a.proxyBuf) > 0 {
-			a.proxyBuf = a.proxyBuf[:len(a.proxyBuf)-1]
+	case 0x09: // Tab
+		if a.proxyFocus < 0 {
+			a.proxyFocus = 0
+		} else {
+			a.proxyFocus = (a.proxyFocus + 1) % 4
 		}
+		a.invalidate()
+		return
 	case 0x16: // Ctrl+V
-		if s := pasteClipboard(); s != "" {
-			a.proxyBuf += strings.TrimSpace(s)
+		if a.proxyFocus >= 0 {
+			if s := pasteClipboard(); s != "" {
+				*a.proxyBuf(a.proxyFocus) += strings.TrimSpace(s)
+			}
 		}
-	default:
-		ch := rune(wparam)
-		if ch >= 0x20 && ch < 0x7f && strings.ContainsRune(proxyChars, ch) && len(a.proxyBuf) < 48 {
-			a.proxyBuf += string(ch)
-		}
+		a.proxyMsg = ""
+		a.invalidate()
+		return
 	}
+
+	if a.proxyFocus < 0 {
+		return
+	}
+	buf := a.proxyBuf(a.proxyFocus)
+	if wparam == VK_BACK {
+		if len(*buf) > 0 {
+			*buf = (*buf)[:len(*buf)-1]
+		}
+		a.proxyMsg = ""
+		a.invalidate()
+		return
+	}
+
+	ch := rune(wparam)
+	if ch < 0x20 || ch >= 0x7f || len(*buf) >= 64 {
+		return
+	}
+	// IP / 端口只收地址字符；用户名密码是代理自己的账号，收全部可见 ASCII
+	if a.proxyFocus <= 1 && !strings.ContainsRune(proxyChars, ch) {
+		return
+	}
+	*buf += string(ch)
 	a.proxyMsg = ""
 	a.invalidate()
 }
 
-// proxySaveAndCheck 保存地址并在后台探测（写盘和网络都不占 UI 线程）
+// proxySaveAndCheck 保存配置并在后台探测（写盘和网络都不占 UI 线程）
 func (a *App) proxySaveAndCheck() {
-	host, port, typ, err := parseProxySpec(a.proxyBuf)
-	if err != nil {
-		a.proxyMsg = T("proxy.bad_addr")
+	host := strings.TrimSpace(a.proxyIP)
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(a.proxyPort))
+	if err != nil || port <= 0 || port > 65535 {
+		a.proxyMsg = T("proxy.bad_port")
 		a.invalidate()
 		return
 	}
+	typ := normalizeProxyType(a.proxyType)
+	user := strings.TrimSpace(a.proxyUser)
+	pass := a.proxyPass
+
+	a.proxyBusy = true
+	a.proxyFocus = -1
+	a.proxyMsg = ""
+	a.proxyAddr = proxyAddr(host, port)
+	a.invalidate()
+
 	direct := ""
 	if a.last != nil && a.last.Err == "" {
 		direct = a.last.IP
 	}
-	a.proxyBusy = true
-	a.proxyMsg = ""
-	a.proxyAddr = proxyAddr(host, port)
-	a.invalidate()
 	go func() {
-		setProxySpec(host, port, typ)
+		setProxySpec(host, port, typ, user, pass)
 		tr("proxy probe begin %s", proxyAddr(host, port))
-		st := probeProxy(host, port, typ, direct)
+		st := probeProxy(host, port, typ, user, pass, direct)
 		tr("proxy probe end ok=%v exit=%q", st.OK, st.ExitIP)
 		app.proxy = &st
 		app.proxyBusy = false
@@ -132,8 +258,8 @@ func (a *App) startProxyProbe() {
 	if a.proxyAddr == "" {
 		return
 	}
-	host, port, typ, err := parseProxySpec(a.proxyAddr)
-	if err != nil {
+	host, port, typ, user, pass := proxySpec()
+	if port <= 0 {
 		return
 	}
 	direct := ""
@@ -143,7 +269,7 @@ func (a *App) startProxyProbe() {
 	a.proxyBusy = true
 	a.invalidate()
 	go func() {
-		st := probeProxy(host, port, typ, direct)
+		st := probeProxy(host, port, typ, user, pass, direct)
 		app.proxy = &st
 		app.proxyBusy = false
 		pPostMessage.Call(app.hwnd, WM_APP_DONE, 0, 0)
@@ -161,14 +287,17 @@ func (a *App) probeIfStale() {
 	a.startProxyProbe()
 }
 
-// proxyScanLocal 扫本机常见端口，找到就把地址填进输入框并直接检测
-func (a *App) proxyScanLocal() {
+// proxyAutoFill 扫本机常见端口，找到就回填类型/地址/端口，并直接测一次
+func (a *App) proxyAutoFill() {
 	if a.proxyBusy {
 		return
 	}
 	a.proxyBusy = true
 	a.proxyMsg = T("proxy.scanning")
 	a.invalidate()
+
+	user := strings.TrimSpace(a.proxyUser)
+	pass := a.proxyPass
 	go func() {
 		list := scanLocalProxies()
 		if len(list) == 0 {
@@ -177,31 +306,38 @@ func (a *App) proxyScanLocal() {
 			pPostMessage.Call(app.hwnd, WM_APP_DONE, 0, 0)
 			return
 		}
+		best := list[0]
+		host, port, _, _, _, _ := parseProxySpec(best.Addr)
 		var addrs []string
 		for _, st := range list {
 			addrs = append(addrs, st.Addr)
 		}
-		best := list[0]
-		app.proxyBuf = best.Addr
-		app.proxyMsg = Tf("proxy.scanned", len(list), strings.Join(addrs, ", "))
-		app.proxyBusy = false
-		pPostMessage.Call(app.hwnd, WM_APP_DONE, 0, 0)
 
-		// 顺手对第一个候选做完整探测
-		app.proxyBusy = true
+		// 回填（用户已经手动指定过类型就不改，只有「自动」时才按识别结果填）
+		app.proxyIP = host
+		app.proxyPort = strconv.Itoa(port)
+		if app.proxyType == "" || app.proxyType == "auto" {
+			app.proxyType = normalizeProxyType(best.Type)
+		}
+		app.proxyAddr = best.Addr
+		app.proxyMsg = Tf("proxy.scanned", len(list), strings.Join(addrs, ", "))
+		app.invalidate()
+
+		// 顺手测一次（找到的端口通常就是正在用的那个）
+		typ := app.proxyType
 		direct := ""
 		if app.last != nil && app.last.Err == "" {
 			direct = app.last.IP
 		}
-		host, port, _, _ := parseProxySpec(best.Addr)
-		st := probeProxy(host, port, "", direct)
+		setProxySpec(host, port, typ, user, pass)
+		st := probeProxy(host, port, typ, user, pass, direct)
 		app.proxy = &st
 		app.proxyBusy = false
 		pPostMessage.Call(app.hwnd, WM_APP_DONE, 0, 0)
 	}()
 }
 
-// pasteClipboard 读剪贴板里的文字（代理地址一般是复制来的）
+// pasteClipboard 读剪贴板里的文字（代理地址 / 账号一般是复制来的）
 func pasteClipboard() string {
 	if r, _, _ := pIsClipboardFmtAvailable.Call(CF_UNICODETEXT); r == 0 {
 		return ""
@@ -233,6 +369,7 @@ func pasteClipboard() string {
 
 // ---------------------------------------------------------------- 绘制
 
+// paintProxy 代理配置面板（坐标用整窗客户区坐标，含标题栏偏移）
 func (a *App) paintProxy(hdc uintptr) {
 	for i := int32(6); i >= 1; i-- {
 		fillRound(hdc, growRect(a.proxyPanel, i*2), S(16), colShadow)
@@ -252,32 +389,50 @@ func (a *App) paintProxy(hdc uintptr) {
 	a.text(hdc, a.fBtn, xcolor, a.proxyX.left+(a.proxyX.right-a.proxyX.left-xw)/2,
 		a.proxyX.top+(a.proxyX.bottom-a.proxyX.top-S(16))/2, "✕")
 
-	// 输入框
-	a.text(hdc, a.fLabel, colMuted, px+S(20), a.proxyPanel.top+S(50), T("proxy.field"))
-	fillRound(hdc, a.proxyField, S(6), colCard)
-	strokeRect(hdc, a.proxyField, colLine, 1)
-	if a.proxyBuf == "" {
-		a.text(hdc, a.fVal, colDim, a.proxyField.left+S(12), a.proxyField.top+S(9), T("proxy.hint_empty"))
-	} else {
-		a.text(hdc, a.fVal, colFG, a.proxyField.left+S(12), a.proxyField.top+S(9), a.proxyBuf)
+	// ---- 类型
+	a.text(hdc, a.fLabel, colMuted, px+S(20), a.proxyTypePills[0].top+S(7), T("proxy.type"))
+	labels := [3]string{T("proxy.type_auto"), "HTTP", "SOCKS5"}
+	sel := a.proxyTypeIndex()
+	for i, r := range a.proxyTypePills {
+		bg, fg := colCard, colMuted
+		if i == sel {
+			bg, fg = colAccent, colAccentFG
+		} else if a.proxyHover == 5+i {
+			bg = colHover
+		}
+		fillRound(hdc, r, S(6), bg)
+		if i != sel {
+			strokeRect(hdc, r, colLine, 1)
+		}
+		lw := a.textW(hdc, a.fLabel, labels[i])
+		a.text(hdc, a.fLabel, fg, r.left+(r.right-r.left-lw)/2, r.top+S(7), labels[i])
 	}
-	cx := a.proxyField.left + S(12) + a.textW(hdc, a.fVal, a.proxyBuf)
-	fillRectColor(hdc, rectT{cx + S(1), a.proxyField.top + S(9), cx + S(2), a.proxyField.bottom - S(9)}, colAccent)
 
-	// 提示：系统代理 / 常见端口
-	hint := T("proxy.hint")
-	if a.sysProxy != "" {
-		hint = Tf("proxy.sys", a.sysProxy) + " · " + hint
+	// ---- 四个输入框
+	for i, r := range a.proxyFields {
+		a.text(hdc, a.fLabel, colMuted, px+S(20), r.top+S(8), a.proxyFieldLabel(i))
+		fillRound(hdc, r, S(6), colCard)
+		strokeRect(hdc, r, colLine, 1)
+
+		val := *a.proxyBuf(i)
+		shown := val
+		if i == 3 && val != "" { // 密码不明文显示
+			shown = strings.Repeat("*", len([]rune(val)))
+		}
+		if shown == "" {
+			a.text(hdc, a.fVal, colDim, r.left+S(12), r.top+S(6), a.proxyFieldPlaceholder(i))
+		} else {
+			a.text(hdc, a.fVal, colFG, r.left+S(12), r.top+S(6), shown)
+		}
+		if a.proxyFocus == i {
+			cx := r.left + S(12) + a.textW(hdc, a.fVal, shown)
+			fillRectColor(hdc, rectT{cx + S(1), r.top + S(6), cx + S(2), r.bottom - S(6)}, colAccent)
+		}
 	}
-	a.textClip(hdc, a.fLabel, colDim,
-		rectT{px + S(20), a.proxyPanel.top + S(116), a.proxyPanel.right - S(20), a.proxyPanel.top + S(138)},
-		px+S(20), a.proxyPanel.top+S(118), hint)
 
-	// 结果
-	ry := a.proxyPanel.top + S(148)
-	clip := rectT{px + S(20), 0, a.proxyPanel.right - S(20), a.h}
-	clip.top = ry - S(4)
-	clip.bottom = ry + S(90)
+	// ---- 结果三行
+	ry := a.proxyFields[3].bottom + S(16)
+	clip := rectT{px + S(20), ry - S(4), a.proxyPanel.right - S(20), ry + S(96)}
 	if st := a.proxy; st != nil {
 		color, state := colGreen, T("proxy.usable")
 		if !st.OK {
@@ -285,11 +440,12 @@ func (a *App) paintProxy(hdc uintptr) {
 		}
 		l1 := fmt.Sprintf("%s · %s · %s", st.Addr, Tf("proxy.lat", st.Latency), state)
 		if st.Type != "" {
-			l1 = fmt.Sprintf("%s · %s · %s · %s", st.Addr, strings.ToUpper(st.Type), Tf("proxy.lat", st.Latency), state)
+			l1 = fmt.Sprintf("%s · %s · %s · %s", st.Addr, strings.ToUpper(st.Type),
+				Tf("proxy.lat", st.Latency), state)
 		}
 		a.textClip(hdc, a.fVal, color, clip, px+S(20), ry, l1)
 		if st.OK {
-			l2 := st.ExitIP
+			l2 := st.DirectIP + " → " + st.ExitIP
 			if g := geoText(st.ExitGeo); g != "—" {
 				l2 += " · " + g
 			}
@@ -309,12 +465,7 @@ func (a *App) paintProxy(hdc uintptr) {
 		a.textClip(hdc, a.fLabel, colMuted, clip, px+S(20), ry+S(72), a.proxyMsg)
 	}
 
-	// 底部说明
-	a.textClip(hdc, a.fLabel, colDim,
-		rectT{px + S(20), a.proxyPanel.top + S(252), a.proxyPanel.right - S(20), a.proxyPanel.top + S(276)},
-		px+S(20), a.proxyPanel.top+S(254), T("proxy.note"))
-
-	// 按钮
+	// ---- 按钮
 	btn := func(r rectT, label string, hover int, accent bool) {
 		bg, fg := colLine, colFG
 		if accent {
@@ -329,7 +480,7 @@ func (a *App) paintProxy(hdc uintptr) {
 		tw := a.textW(hdc, a.fBtn, label)
 		a.text(hdc, a.fBtn, fg, r.left+(r.right-r.left-tw)/2, r.top+(r.bottom-r.top-S(17))/2, label)
 	}
-	btn(a.proxyScan, T("proxy.scan"), 1, false)
+	btn(a.proxyFill, T("proxy.fill"), 1, false)
 	btn(a.proxyCancel, T("proxy.cancel"), 3, false)
 	btn(a.proxySave, T("proxy.save"), 2, true)
 }

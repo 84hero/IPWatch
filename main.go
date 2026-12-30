@@ -92,21 +92,21 @@ func main() {
 		r := check()
 		printReport(r)
 		if proxyConfigured() {
-			host, port, typ := proxySpec()
-			printProxyReport(probeProxy(host, port, typ, r.IP))
+			host, port, typ, user, pass := proxySpec()
+			printProxyReport(probeProxy(host, port, typ, user, pass, r.IP))
 		}
 	case "list":
 		cmdList()
 	case "watch":
 		cmdWatch(watchSec)
 	case "proxy":
-		host, port, typ, err := parseProxySpec(proxyArg)
+		host, port, typ, user, pass, err := parseProxySpec(proxyArg)
 		if err != nil {
 			fmt.Println(T("proxy.bad_addr"))
 			return
 		}
-		setProxySpec(host, port, typ)
-		printProxyReport(probeProxy(host, port, typ, detectIPv4().ip))
+		setProxySpec(host, port, normalizeProxyType(typ), user, pass)
+		printProxyReport(probeProxy(host, port, typ, user, pass, detectIPv4().ip))
 	case "proxyscan":
 		cmdProxyScan()
 	default:

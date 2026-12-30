@@ -63,7 +63,7 @@ func pickProxyFromList(raw string) string {
 		return ""
 	}
 	if !strings.Contains(raw, "=") {
-		if _, _, _, err := parseProxySpec(raw); err != nil {
+		if _, _, _, _, _, err := parseProxySpec(raw); err != nil {
 			return ""
 		}
 		return raw
@@ -75,7 +75,7 @@ func pickProxyFromList(raw string) string {
 			continue
 		}
 		scheme, addr := strings.ToLower(strings.TrimSpace(kv[0])), strings.TrimSpace(kv[1])
-		if _, _, _, err := parseProxySpec(addr); err != nil {
+		if _, _, _, _, _, err := parseProxySpec(addr); err != nil {
 			continue
 		}
 		if first == "" {

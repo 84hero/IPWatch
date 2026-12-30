@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -41,11 +42,19 @@ var (
 	legacyFile string
 )
 
+// 记录类型：直连（Kind 为空，兼容老存档）与代理（代理出口 IP）
+const (
+	kindDirect = ""
+	kindProxy  = "proxy"
+)
+
 type Session struct {
 	IP     string `json:"ip"`
 	Start  int64  `json:"start"`
 	End    int64  `json:"end"`
 	Checks int    `json:"checks"`
+	// Kind 记录来源：空 = 直连（老存档没有这个字段），"proxy" = 经代理看到的出口 IP
+	Kind string `json:"kind,omitempty"`
 }
 
 type Geo struct {
@@ -70,17 +79,27 @@ type Config struct {
 }
 
 // ProxyCfg 本地代理地址；host 缺省 127.0.0.1，type 缺省 auto（自动认 HTTP / SOCKS5）
+//
+// User / Pass 是代理自己的认证（SOCKS5 用户名密码 / HTTP Proxy-Authorization），
+// 只存在本机这个文件里，不会发往任何地方。
 type ProxyCfg struct {
+	Type string `json:"type,omitempty"`
 	Host string `json:"host,omitempty"`
 	Port int    `json:"port,omitempty"`
-	Type string `json:"type,omitempty"`
+	User string `json:"user,omitempty"`
+	Pass string `json:"pass,omitempty"`
 }
 
 // History 是 history.json 的内容（历史记录，务必保留）
+//
+// Sessions 是直连 IP 的使用段（「我用过哪些 IP」的唯一依据）；
+// ProxySessions 是经代理看到的出口 IP，单独存放，只用于「最近 IP」里显示类型，
+// 绝不参与「用过几次」的判定，也不会污染直连记录。
 type History struct {
-	Schema   int       `json:"schema"`
-	Updated  int64     `json:"updated"`
-	Sessions []Session `json:"sessions"`
+	Schema        int       `json:"schema"`
+	Updated       int64     `json:"updated"`
+	Sessions      []Session `json:"sessions"`
+	ProxySessions []Session `json:"proxySessions,omitempty"`
 }
 
 // GeoCache 是 geo.json 的内容（缓存，可随时删）
@@ -90,18 +109,21 @@ type GeoCache struct {
 }
 
 type Store struct {
-	Sessions    []Session
-	Interval    int
-	Geo         map[string]Geo
-	Updated     int64
-	CloseAction string
-	Lang        string
-	Theme       string
+	Sessions      []Session
+	ProxySessions []Session // 代理出口 IP 的记录，单独存放
+	Interval      int
+	Geo           map[string]Geo
+	Updated       int64
+	CloseAction   string
+	Lang          string
+	Theme         string
 
 	// 代理探测：只用于「代理检测」面板，直连检测与历史记录不受影响
 	ProxyHost string
 	ProxyPort int
 	ProxyType string
+	ProxyUser string
+	ProxyPass string
 
 	cfgDirty bool
 	geoDirty bool
@@ -154,6 +176,7 @@ func loadStore() *Store {
 
 	if histOK {
 		s.Sessions = hist.Sessions
+		s.ProxySessions = hist.ProxySessions
 		s.Updated = hist.Updated
 	}
 	if cfgOK {
@@ -165,6 +188,8 @@ func loadStore() *Store {
 			s.ProxyHost = cfg.Proxy.Host
 			s.ProxyPort = cfg.Proxy.Port
 			s.ProxyType = cfg.Proxy.Type
+			s.ProxyUser = cfg.Proxy.User
+			s.ProxyPass = cfg.Proxy.Pass
 		}
 	}
 
@@ -245,11 +270,13 @@ func saveStore(s *Store) {
 	s.Updated = time.Now().Unix()
 
 	// 历史记录每次都写（它随时在变，也是最不能丢的）
-	writeJSON(histFile, History{Schema: schemaVersion, Updated: s.Updated, Sessions: s.Sessions})
+	writeJSON(histFile, History{Schema: schemaVersion, Updated: s.Updated,
+		Sessions: s.Sessions, ProxySessions: s.ProxySessions})
 	if s.cfgDirty {
 		var pc *ProxyCfg
 		if s.ProxyPort > 0 {
-			pc = &ProxyCfg{Host: s.ProxyHost, Port: s.ProxyPort, Type: s.ProxyType}
+			pc = &ProxyCfg{Type: s.ProxyType, Host: s.ProxyHost, Port: s.ProxyPort,
+				User: s.ProxyUser, Pass: s.ProxyPass}
 		}
 		if writeJSON(cfgFile, Config{Schema: schemaVersion, Interval: s.Interval,
 			CloseAction: s.CloseAction, Lang: s.Lang, Theme: s.Theme, Proxy: pc}) {
@@ -406,28 +433,78 @@ func check() Result {
 	return r
 }
 
-// history 返回最近 n 段记录（新→旧）。
+// history 返回最近 n 段记录（新→旧），直连和代理合并按时间排序。
+//
+// 每行带 Kind（""=直连 / "proxy"=代理），界面据此显示「类型」列。
 type histRow struct {
 	IP    string
 	Start int64
 	End   int64
 	Count int
+	Kind  string
 }
 
 func history(n int) []histRow {
 	storeMu.Lock()
 	defer storeMu.Unlock()
 	s := store
-	counts := map[string]int{}
+
+	countDirect := map[string]int{}
 	for _, ss := range s.Sessions {
-		counts[ss.IP]++
+		countDirect[ss.IP]++
 	}
-	var rows []histRow
-	for i := len(s.Sessions) - 1; i >= 0 && len(rows) < n; i-- {
-		ss := s.Sessions[i]
-		rows = append(rows, histRow{ss.IP, ss.Start, ss.End, counts[ss.IP]})
+	countProxy := map[string]int{}
+	for _, ss := range s.ProxySessions {
+		countProxy[ss.IP]++
 	}
-	return rows
+
+	var all []histRow
+	for _, ss := range s.Sessions {
+		all = append(all, histRow{ss.IP, ss.Start, ss.End, countDirect[ss.IP], kindDirect})
+	}
+	for _, ss := range s.ProxySessions {
+		all = append(all, histRow{ss.IP, ss.Start, ss.End, countProxy[ss.IP], kindProxy})
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Start > all[j].Start })
+
+	if len(all) > n {
+		all = all[:n]
+	}
+	if all == nil {
+		all = []histRow{}
+	}
+	return all
+}
+
+// recordProxySession 把一次探测到的代理出口 IP 记进「代理」这一类记录。
+//
+// 只有出口和直连不同才记（相同的出口对「我用过哪些 IP」没有意义），
+// 同一个出口连续出现就并成一段，不会把时间线刷满。
+// 这些记录单独放在 ProxySessions 里，绝不参与「用过几次」的判定。
+func recordProxySession(ip string) {
+	if ip == "" {
+		return
+	}
+	now := time.Now().Unix()
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	s := store
+	if s == nil {
+		return
+	}
+	if k := len(s.ProxySessions); k > 0 && s.ProxySessions[k-1].IP == ip {
+		s.ProxySessions[k-1].End = now
+		s.ProxySessions[k-1].Checks++
+	} else {
+		s.ProxySessions = append(s.ProxySessions, Session{
+			IP: ip, Start: now, End: now, Checks: 1, Kind: kindProxy,
+		})
+		// 只留最近 50 段，够看变化，也不会无限长
+		if len(s.ProxySessions) > 50 {
+			s.ProxySessions = s.ProxySessions[len(s.ProxySessions)-50:]
+		}
+	}
+	saveStore(s)
 }
 
 // ---------------------------------------------------------------- 格式化

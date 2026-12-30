@@ -22,7 +22,7 @@ func systemProxySpec() string {
 		if i := strings.LastIndex(v, "@"); i >= 0 { // 去掉 user:pass@
 			v = v[i+1:]
 		}
-		if _, _, _, err := parseProxySpec(v); err == nil {
+		if _, _, _, _, _, err := parseProxySpec(v); err == nil {
 			return v
 		}
 	}

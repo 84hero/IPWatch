@@ -139,6 +139,7 @@ var catalog = map[string][4]string{
 	// 历史表
 	"hist.title":     {"最近记录", "Recent sessions", "最近の記録", "최근 기록"},
 	"hist.col_ip":    {"IP", "IP", "IP", "IP"},
+	"hist.col_kind":  {"类型", "Type", "種別", "유형"},
 	"hist.col_state": {"状态", "State", "状態", "상태"},
 	"hist.col_dur":   {"使用时长", "Duration", "利用時間", "사용 시간"},
 	"hist.col_when":  {"起止时间", "From → to", "期間", "기간"},
@@ -147,10 +148,15 @@ var catalog = map[string][4]string{
 	"hist.counts":    {"%d 个不同 IP · %d 段记录", "%d IPs · %d sessions", "%d 個の IP · %d 件", "%d개 IP · %d개 기록"},
 	"hist.observed":  {" · 第 %d 次观测", " · check #%d", " · %d 回目の観測", " · %d번째 관측"},
 
+	// 记录类型（最近记录表里的「类型」列）
+	"kind.direct": {"直连", "Direct", "直結", "직결"},
+	"kind.proxy":  {"代理", "Proxy", "プロキシ", "프록시"},
+
 	// 按钮
 	"btn.detect": {"立即检测", "Check now", "今すぐ確認", "지금 확인"},
 	"btn.copy":   {"复制 IP", "Copy IP", "IP をコピー", "IP 복사"},
 	"btn.open":   {"打开数据目录", "Open data folder", "データフォルダ", "데이터 폴더"},
+	"btn.proxy":  {"代理配置", "Proxy", "プロキシ", "프록시"},
 
 	// 关闭询问
 	"ask.title":     {"关闭 IPWatch？", "Close IPWatch?", "IPWatch を閉じますか？", "IPWatch를 닫을까요?"},
@@ -227,26 +233,30 @@ var catalog = map[string][4]string{
 	"cli.watch_boot":    {"启动", "start", "起動", "시작"},
 	"cli.elapsed":       {"已用 %s", "up %s", "経過 %s", "%s 사용"},
 
-	// 代理检测
-	"proxy.title":        {"代理检测", "Proxy check", "プロキシ確認", "프록시 확인"},
+	// 代理配置
+	"proxy.title":        {"代理配置", "Proxy settings", "プロキシ設定", "프록시 설정"},
 	"proxy.off":          {"代理：未启用 · 点这里设置", "Proxy: not set · click to configure", "プロキシ：未設定 · ここをクリックで設定", "프록시: 미설정 · 클릭하여 설정"},
 	"proxy.checking":     {"代理：%s · 检测中…", "Proxy: %s · checking…", "プロキシ：%s · 確認中…", "프록시: %s · 확인 중…"},
 	"proxy.ok":           {"代理：%s · %s · 出口 %s", "Proxy: %s · %s · exit %s", "プロキシ：%s · %s · 出口 %s", "프록시: %s · %s · 출구 %s"},
 	"proxy.same":         {"与直连相同（没走代理或透明代理）", "same as direct (unused / transparent)", "直結と同じ（未経由または透過）", "직결과 동일 (미경유 또는 투명)"},
-	"proxy.diff":         {"与直连不同（浏览器走代理时看到的就是它）", "differs from direct (what the proxy exposes)", "直結と異なる（プロキシ経由時に見える IP）", "직결과 다름 (프록시 경유 시 보이는 IP)"},
+	"proxy.diff":         {"与直连不同，代理已生效", "differs from direct — proxy in effect", "直結と異なる（プロキシ有効）", "직결과 다름 (프록시 적용됨)"},
 	"proxy.fail":         {"代理：%s · 不可用：%s", "Proxy: %s · unavailable: %s", "プロキシ：%s · 利用不可：%s", "프록시: %s · 사용 불가: %s"},
-	"proxy.field":        {"代理地址", "Proxy address", "プロキシアドレス", "프록시 주소"},
-	"proxy.hint":         {"填 127.0.0.1:7890（Clash）或 1080（SOCKS5），只填端口也行", "e.g. 127.0.0.1:7890 (Clash) or 1080 (SOCKS5); a bare port works too", "例：127.0.0.1:7890（Clash）、1080（SOCKS5）。ポートのみも可", "예: 127.0.0.1:7890(Clash), 1080(SOCKS5). 포트만 입력해도 됨"},
-	"proxy.hint_empty":   {"例如 127.0.0.1:7890", "e.g. 127.0.0.1:7890", "例 127.0.0.1:7890", "예 127.0.0.1:7890"},
+	"proxy.type":         {"类型", "Type", "種別", "유형"},
+	"proxy.type_auto":    {"自动", "Auto", "自動", "자동"},
+	"proxy.host":         {"IP", "IP", "IP", "IP"},
+	"proxy.port":         {"端口", "Port", "ポート", "포트"},
+	"proxy.user":         {"用户名", "Username", "ユーザー", "사용자"},
+	"proxy.pass":         {"密码", "Password", "パスワード", "비밀번호"},
+	"proxy.optional":     {"可留空", "optional", "空欄可", "비워도 됨"},
 	"proxy.busy":         {"检测中…", "checking…", "確認中…", "확인 중…"},
 	"proxy.sys":          {"系统代理：%s", "system proxy: %s", "システムプロキシ：%s", "시스템 프록시: %s"},
-	"proxy.scan":         {"自动检测本机代理", "Scan local ports", "ローカルを自動検出", "로컬 자동 검색"},
+	"proxy.fill":         {"自动检测并回填", "Detect & fill", "自動検出して入力", "자동 감지 후 채우기"},
 	"proxy.save":         {"保存并检测", "Save & check", "保存して確認", "저장 후 확인"},
 	"proxy.cancel":       {"取消", "Cancel", "キャンセル", "취소"},
-	"proxy.scanning":     {"正在扫描本机常见端口…", "scanning common local ports…", "ローカルの定番ポートを走査中…", "로컬 상용 포트 검색 중…"},
-	"proxy.scanned":      {"找到 %d 个：%s", "found %d: %s", "%d 個検出：%s", "%d개 발견: %s"},
-	"proxy.scanned_none": {"没找到本机代理，请手动填端口", "no local proxy found — type a port", "ローカルプロキシなし。ポートを入力してください", "로컬 프록시 없음 — 포트를 입력하세요"},
-	"proxy.note":         {"只有这项检测走代理；直连 IP 与历史记录不受影响", "only this check uses the proxy; direct IP and history are untouched", "この確認だけプロキシ経由。直結 IP と履歴は変わりません", "이 확인만 프록시 경유. 직결 IP와 기록은 그대로"},
+	"proxy.scanning":     {"正在检测本机常见端口…", "probing common local ports…", "ローカルの定番ポートを検出中…", "로컬 상용 포트 감지 중…"},
+	"proxy.scanned":      {"已回填 %d 个候选中最近的一个：%s", "filled the nearest of %d found: %s", "検出 %d 件のうち直近を入力：%s", "발견 %d개 중 가장 가까운 항목 입력: %s"},
+	"proxy.scanned_none": {"没检测到本机代理，请手动填 IP 和端口", "no local proxy found — enter IP and port manually", "ローカルプロキシ未検出。IP とポートを入力してください", "로컬 프록시 없음 — IP와 포트를 입력하세요"},
+	"proxy.bad_port":     {"端口不对：填 1–65535 的数字", "bad port: use a number in 1–65535", "ポート不正：1〜65535 の数字", "포트 오류: 1–65535 숫자"},
 	"proxy.bad_addr":     {"地址不对：填 127.0.0.1:7890 或 7890", "bad address: use 127.0.0.1:7890 or 7890", "アドレス不正：127.0.0.1:7890 か 7890", "주소 형식 오류: 127.0.0.1:7890 또는 7890"},
 	"proxy.exit":         {"出口", "exit", "出口", "출구"},
 	"proxy.direct":       {"直连", "direct", "直結", "직결"},
@@ -260,11 +270,12 @@ var catalog = map[string][4]string{
 	"proxy.err_other":    {"连接失败", "connection failed", "接続に失敗", "연결 실패"},
 	"proxy.err_proto":    {"协议无法识别（既不是 HTTP 也不是 SOCKS5）", "unknown protocol (neither HTTP nor SOCKS5)", "プロトコル不明（HTTP でも SOCKS5 でもない）", "프로토콜 식별 불가 (HTTP/SOCKS5 아님)"},
 	"proxy.err_noexit":   {"能连上但出不了外网（可能需要认证）", "connects but no internet (auth required?)", "接続は可だが外網に出られません（認証？）", "연결되지만 인터넷 불가 (인증 필요?)"},
-	"tray.proxy":         {"代理检测…", "Proxy check…", "プロキシ確認…", "프록시 확인…"},
+	"tray.proxy":         {"代理配置…", "Proxy settings…", "プロキシ設定…", "프록시 설정…"},
 
 	"cli.proxy":           {"代理", "proxy", "プロキシ", "프록시"},
 	"cli.lat":             {"握手", "handshake", "ハンドシェイク", "핸드셰이크"},
 	"cli.proxy_none":      {"没有找到本机代理", "no local proxy found", "ローカルプロキシなし", "로컬 프록시 없음"},
-	"cli.help_proxy":      {"检测代理（例 127.0.0.1:7890）", "check a proxy, e.g. 127.0.0.1:7890", "プロキシ確認（例 127.0.0.1:7890）", "프록시 확인 (예 127.0.0.1:7890)"},
+	"cli.proxy_recorded":  {"已记入最近记录，类型：代理", "recorded in recent sessions as proxy", "最近の記録に「プロキシ」として記録しました", "최근 기록에 프록시로 저장됨"},
+	"cli.help_proxy":      {"检测代理（例 127.0.0.1:7890，可带 user:pass@）", "check a proxy, e.g. 127.0.0.1:7890 (user:pass@ allowed)", "プロキシ確認（例 127.0.0.1:7890、user:pass@ も可）", "프록시 확인 (예 127.0.0.1:7890, user:pass@ 가능)"},
 	"cli.help_proxy_scan": {"扫描本机常见代理端口", "scan common local proxy ports", "ローカルの定番ポートを走査", "로컬 상용 프록시 포트 검색"},
 }

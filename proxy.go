@@ -41,43 +41,57 @@ type ProxyState struct {
 // ---------------------------------------------------------------- 配置读取
 
 func proxyConfigured() bool {
-	_, port, _ := proxySpec()
+	_, port, _, _, _ := proxySpec()
 	return port > 0
 }
 
 // proxySpec 配置里的代理地址，host 缺省 127.0.0.1
-func proxySpec() (host string, port int, typ string) {
+func proxySpec() (host string, port int, typ, user, pass string) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
 	if store == nil {
-		return "127.0.0.1", 0, ""
+		return "127.0.0.1", 0, "", "", ""
 	}
 	h := strings.TrimSpace(store.ProxyHost)
 	if h == "" {
 		h = "127.0.0.1"
 	}
-	return h, store.ProxyPort, store.ProxyType
+	return h, store.ProxyPort, store.ProxyType, store.ProxyUser, store.ProxyPass
 }
 
-func setProxySpec(host string, port int, typ string) {
+func setProxySpec(host string, port int, typ, user, pass string) {
 	storeMu.Lock()
 	store.ProxyHost = host
 	store.ProxyPort = port
 	store.ProxyType = typ
+	store.ProxyUser = user
+	store.ProxyPass = pass
 	store.cfgDirty = true
 	saveStore(store)
 	storeMu.Unlock()
 }
 
+// normalizeProxyType 把用户在界面上选的类型收敛成 "auto" / "http" / "socks5"
+func normalizeProxyType(t string) string {
+	switch strings.ToLower(strings.TrimSpace(t)) {
+	case "http", "https":
+		return "http"
+	case "socks5", "socks":
+		return "socks5"
+	}
+	return "auto"
+}
+
 // parseProxySpec 解析用户输入：
 //
-//	7890                     → 127.0.0.1:7890
-//	127.0.0.1:7890           → 同上
-//	socks5://127.0.0.1:1080  → 带协议
-func parseProxySpec(spec string) (host string, port int, typ string, err error) {
+//	7890                          → 127.0.0.1:7890
+//	127.0.0.1:7890                → 同上
+//	socks5://127.0.0.1:1080       → 带协议
+//	user:pass@127.0.0.1:7890      → 带代理认证
+func parseProxySpec(spec string) (host string, port int, typ, user, pass string, err error) {
 	s := strings.TrimSpace(spec)
 	if s == "" {
-		return "", 0, "", errors.New("empty")
+		return "", 0, "", "", "", errors.New("empty")
 	}
 	if i := strings.Index(s, "://"); i >= 0 {
 		scheme := strings.ToLower(s[:i])
@@ -93,6 +107,15 @@ func parseProxySpec(spec string) (host string, port int, typ string, err error) 
 	if j := strings.Index(s, "/"); j >= 0 { // 去掉多余的路径
 		s = s[:j]
 	}
+	if i := strings.LastIndex(s, "@"); i >= 0 { // 去掉 user:pass@
+		cred := s[:i]
+		s = s[i+1:]
+		if j := strings.Index(cred, ":"); j >= 0 {
+			user, pass = cred[:j], cred[j+1:]
+		} else {
+			user = cred
+		}
+	}
 	host, pstr := "127.0.0.1", s
 	if i := strings.LastIndex(s, ":"); i >= 0 {
 		host, pstr = s[:i], s[i+1:]
@@ -103,9 +126,9 @@ func parseProxySpec(spec string) (host string, port int, typ string, err error) 
 	}
 	p, e := strconv.Atoi(strings.TrimSpace(pstr))
 	if e != nil || p <= 0 || p > 65535 {
-		return "", 0, "", errors.New("bad port")
+		return "", 0, "", "", "", errors.New("bad port")
 	}
-	return host, p, typ, nil
+	return host, p, typ, user, pass, nil
 }
 
 func proxyAddr(host string, port int) string {
@@ -114,8 +137,11 @@ func proxyAddr(host string, port int) string {
 
 // ---------------------------------------------------------------- 代理客户端
 
-func httpProxyClient(host string, port int, timeout time.Duration) *http.Client {
+func httpProxyClient(host string, port int, user, pass string, timeout time.Duration) *http.Client {
 	u := &url.URL{Scheme: "http", Host: proxyAddr(host, port)}
+	if user != "" || pass != "" {
+		u.User = url.UserPassword(user, pass) // 走 Proxy-Authorization: Basic
+	}
 	tr := &http.Transport{
 		Proxy:                 http.ProxyURL(u),
 		DialContext:           (&net.Dialer{Timeout: timeout}).DialContext,
@@ -126,8 +152,8 @@ func httpProxyClient(host string, port int, timeout time.Duration) *http.Client 
 }
 
 // socks5Client 走 SOCKS5 的 http 客户端（自己实现握手，不引第三方库）
-func socks5Client(host string, port int, timeout time.Duration) *http.Client {
-	dial := socks5Dialer(host, port, timeout)
+func socks5Client(host string, port int, user, pass string, timeout time.Duration) *http.Client {
+	dial := socks5Dialer(host, port, user, pass, timeout)
 	tr := &http.Transport{
 		DialContext:           dial,
 		TLSHandshakeTimeout:   timeout,
@@ -136,8 +162,8 @@ func socks5Client(host string, port int, timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: tr}
 }
 
-// socks5Dialer 返回一个 DialContext：连到代理、按 SOCKS5 协议（无认证）打洞
-func socks5Dialer(host string, port int, timeout time.Duration) func(ctx context.Context, network, addr string) (net.Conn, error) {
+// socks5Dialer 返回一个 DialContext：连到代理、按 SOCKS5 协议打洞（可选用户名密码认证）
+func socks5Dialer(host string, port int, user, pass string, timeout time.Duration) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	paddr := proxyAddr(host, port)
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		d := net.Dialer{Timeout: timeout}
@@ -145,7 +171,7 @@ func socks5Dialer(host string, port int, timeout time.Duration) func(ctx context
 		if err != nil {
 			return nil, err
 		}
-		if err := socks5Handshake(c, addr, timeout); err != nil {
+		if err := socks5Handshake(c, addr, user, pass, timeout); err != nil {
 			c.Close()
 			return nil, err
 		}
@@ -153,12 +179,19 @@ func socks5Dialer(host string, port int, timeout time.Duration) func(ctx context
 	}
 }
 
-// socks5Handshake 在已连通的连接上完成 SOCKS5 无认证握手 + CONNECT
-func socks5Handshake(c net.Conn, target string, timeout time.Duration) error {
+// socks5Handshake 在已连通的连接上完成 SOCKS5 握手 + CONNECT
+//
+// 不带账号密码时只报「无认证」；带了就同时报「无认证 / 用户名密码」，
+// 服务器选了用户名密码再按 RFC 1929 送一次（Clash / v2ray 这类本地代理大多两种都收）。
+func socks5Handshake(c net.Conn, target, user, pass string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	_ = c.SetDeadline(deadline)
 
-	if _, err := c.Write([]byte{0x05, 0x01, 0x00}); err != nil { // VER=5, 1 种方法, 无认证
+	methods := []byte{0x00}
+	if user != "" || pass != "" {
+		methods = []byte{0x00, 0x02}
+	}
+	if _, err := c.Write(append([]byte{0x05, byte(len(methods))}, methods...)); err != nil {
 		return err
 	}
 	buf := make([]byte, 2)
@@ -168,7 +201,31 @@ func socks5Handshake(c net.Conn, target string, timeout time.Duration) error {
 	if buf[0] != 0x05 {
 		return fmt.Errorf("socks5: bad version %d", buf[0])
 	}
-	if buf[1] != 0x00 {
+	switch buf[1] {
+	case 0x00: // 不需要认证
+	case 0x02: // 用户名密码
+		if user == "" && pass == "" {
+			return fmt.Errorf("socks5: proxy requires username/password")
+		}
+		if len(user) > 255 || len(pass) > 255 {
+			return fmt.Errorf("socks5: username/password too long")
+		}
+		auth := []byte{0x01, byte(len(user))}
+		auth = append(auth, user...)
+		auth = append(auth, byte(len(pass)))
+		auth = append(auth, pass...)
+		if _, err := c.Write(auth); err != nil {
+			return err
+		}
+		if _, err := io.ReadFull(c, buf); err != nil {
+			return err
+		}
+		if buf[1] != 0x00 {
+			return fmt.Errorf("socks5: authentication failed (%d)", buf[1])
+		}
+	case 0xff:
+		return fmt.Errorf("socks5: no acceptable auth method")
+	default:
 		return fmt.Errorf("socks5: auth method %#x not supported", buf[1])
 	}
 
@@ -300,7 +357,7 @@ func errReason(err error) string {
 		return "timeout"
 	case strings.Contains(low, "no such host"), strings.Contains(low, "not known"):
 		return "dns"
-	case strings.Contains(low, "rejected"), strings.Contains(low, "auth"):
+	case strings.Contains(low, "auth"), strings.Contains(low, "rejected"), strings.Contains(low, "credentials"):
 		return "auth"
 	}
 	return "other"
@@ -321,10 +378,12 @@ func proxyErrText(err error) string {
 // probeProxy 探测一个代理：
 //
 //  1. TCP 能不能连上（顺带量握手耗时）
-//  2. 是 HTTP 还是 SOCKS5
+//  2. 是 HTTP 还是 SOCKS5（类型选了「自动」才现场识别）
 //  3. 通过它查一次公网 IP，得到「出口 IP」
 //  4. 和直连 IP 比一下，判断代理到底有没有生效
-func probeProxy(host string, port int, typ, directIP string) ProxyState {
+//
+// 探测成功且出口和直连不同时，顺带把出口 IP 记进「代理」这一类记录（见 recordProxySession）。
+func probeProxy(host string, port int, typ, user, pass, directIP string) ProxyState {
 	st := ProxyState{Addr: proxyAddr(host, port), DirectIP: directIP, CheckedAt: time.Now().Unix()}
 
 	if fake := os.Getenv("IPWATCH_FAKE_PROXY_IP"); fake != "" && net.ParseIP(fake) != nil {
@@ -335,6 +394,9 @@ func probeProxy(host string, port int, typ, directIP string) ProxyState {
 		}
 		st.OK, st.ExitIP, st.Latency = true, fake, 8
 		st.Same = directIP != "" && fake == directIP
+		if !st.Same {
+			recordProxySession(st.ExitIP)
+		}
 		return st
 	}
 
@@ -347,8 +409,8 @@ func probeProxy(host string, port int, typ, directIP string) ProxyState {
 	c.Close()
 	st.Latency = int(time.Since(start).Milliseconds())
 
-	kind := typ
-	if kind == "" || kind == "auto" {
+	kind := normalizeProxyType(typ)
+	if kind == "auto" {
 		kind = detectProxyType(host, port)
 	}
 	st.Type = kind
@@ -359,9 +421,9 @@ func probeProxy(host string, port int, typ, directIP string) ProxyState {
 
 	var cl *http.Client
 	if kind == "socks5" {
-		cl = socks5Client(host, port, 6*time.Second)
+		cl = socks5Client(host, port, user, pass, 6*time.Second)
 	} else {
-		cl = httpProxyClient(host, port, 6*time.Second)
+		cl = httpProxyClient(host, port, user, pass, 6*time.Second)
 	}
 
 	d := detectIPv4With(cl, 2, false)
@@ -374,6 +436,10 @@ func probeProxy(host string, port int, typ, directIP string) ProxyState {
 	st.Same = directIP != "" && d.ip == directIP
 	if g, ok := fetchGeo(d.ip); ok {
 		st.ExitGeo = g
+	}
+	// 出口和直连不同的才有意义：记进「最近记录」，类型显示为代理
+	if !st.Same {
+		recordProxySession(st.ExitIP)
 	}
 	return st
 }

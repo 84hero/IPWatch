@@ -28,16 +28,16 @@ func (a *App) hitTest(x, y int32) int {
 		}
 	}
 	if inRect(a.minusRect, x, y) {
-		return 3
-	}
-	if inRect(a.plusRect, x, y) {
 		return 4
 	}
-	if inRect(a.boxRect, x, y) {
+	if inRect(a.plusRect, x, y) {
 		return 5
 	}
-	if inRect(a.proxyLine, x, y) {
+	if inRect(a.boxRect, x, y) {
 		return 6
+	}
+	if inRect(a.proxyLine, x, y) {
+		return 7
 	}
 	return -1
 }
@@ -270,15 +270,15 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 			a.copyIP()
 		case 2:
 			a.openDir()
-		case 3:
-			a.applyInterval(a.interval - 5)
 		case 4:
-			a.applyInterval(a.interval + 5)
+			a.applyInterval(a.interval - 5)
 		case 5:
+			a.applyInterval(a.interval + 5)
+		case 6:
 			a.editing = true
 			a.editBuf = strconv.Itoa(a.interval)
 			a.invalidate()
-		case 6:
+		case 3, 7:
 			a.openProxy()
 		default:
 			if a.editing {
@@ -296,7 +296,7 @@ var wndProcCB = syscall.NewCallback(func(hwnd, msg, wparam, lparam uintptr) uint
 			return 0
 		}
 		delta := int16((wparam >> 16) & 0xffff)
-		if a.hover == 5 || a.hover == 3 || a.hover == 4 {
+		if a.hover == 6 || a.hover == 4 || a.hover == 5 {
 			step := 5
 			if a.interval >= 60 {
 				step = 30
@@ -492,7 +492,7 @@ func runGUI() {
 		app.startCheck()
 	}()
 	// 配置过代理的话，启动时顺手探一次（只影响「代理检测」那一行）
-	if host, port, _ := proxySpec(); port > 0 {
+	if host, port, _, _, _ := proxySpec(); port > 0 {
 		app.proxyAddr = proxyAddr(host, port)
 		go func() {
 			time.Sleep(800 * time.Millisecond)

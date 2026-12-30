@@ -26,12 +26,12 @@ type App struct {
 	countdown int
 	busy      bool
 	last      *Result
-	hover     int // -1 无，0 立即检测，1 复制，2 打开目录，3 减，4 加，5 间隔框
+	hover     int // -1 无，0 立即检测，1 复制，2 打开目录，3 代理配置，4 减，5 加，6 间隔框，7 代理行
 	editing   bool
 	editBuf   string
 
 	// 命中区域
-	btnRect   [3]rectT
+	btnRect   [4]rectT
 	minusRect rectT
 	plusRect  rectT
 	boxRect   rectT
@@ -53,22 +53,31 @@ type App struct {
 	askX     rectT
 	askHover int // 0 无，1 收进托盘，2 退出，3 关闭弹层
 
-	// 代理检测面板（主界面一行 + 弹层）
-	proxy       *ProxyState
-	proxyBusy   bool
-	proxyAddr   string // 配置里的代理地址（缓存下来，绘制时不去抢 storeMu）
-	proxyLine   rectT
-	proxyOpen   bool
-	proxyBuf    string
-	proxyMsg    string
-	sysProxy    string
-	proxyPanel  rectT
-	proxyField  rectT
-	proxyScan   rectT
-	proxySave   rectT
-	proxyCancel rectT
-	proxyX      rectT
-	proxyHover  int // 0 无，1 扫描，2 保存，3 取消，4 关闭
+	// 代理配置面板（主界面一行 + 弹层）
+	proxy     *ProxyState
+	proxyBusy bool
+	proxyAddr string // 配置里的代理地址（缓存下来，绘制时不去抢 storeMu）
+	proxyLine rectT
+	proxyOpen bool
+	proxyMsg  string
+	sysProxy  string
+
+	// 面板里的五个输入项
+	proxyType  string // auto / http / socks5
+	proxyIP    string
+	proxyPort  string
+	proxyUser  string
+	proxyPass  string
+	proxyFocus int // -1 无焦点，0 IP，1 端口，2 用户名，3 密码
+
+	proxyPanel     rectT
+	proxyTypePills [3]rectT
+	proxyFields    [4]rectT
+	proxyFill      rectT
+	proxySave      rectT
+	proxyCancel    rectT
+	proxyX         rectT
+	proxyHover     int // 0 无，1 回填，2 保存，3 取消，4 关闭，5-7 类型，8-11 输入框
 
 	fIP, fBadge, fLabel, fVal, fBig, fBtn, fTitle, fRow, fCap uintptr
 
@@ -83,7 +92,7 @@ type App struct {
 	tipShown    bool
 }
 
-var app = &App{hover: -1, capHover: 0, countdown: defaultInterval}
+var app = &App{hover: -1, capHover: 0, countdown: defaultInterval, proxyFocus: -1}
 
 // debugOn 打开后把布局/消息细节打到 stderr（用控制台版 dbg.exe 看）
 var debugOn = os.Getenv("IPWATCH_DEBUG") != ""

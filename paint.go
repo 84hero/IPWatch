@@ -62,7 +62,7 @@ func (a *App) layout() {
 	a.boxRect = rectT{a.plusRect.left - S(4) - boxW, S(14), a.plusRect.left - S(4), S(14) + boxH}
 	a.minusRect = rectT{a.boxRect.left - S(18), S(14), a.boxRect.left, S(14) + boxH}
 
-	// 三个按钮（底部，内容区高度要扣掉标题栏）
+	// 四个按钮（底部，内容区高度要扣掉标题栏）
 	bw, bh := S(104), S(36)
 	bx := pad
 	by := a.h - a.capH - S(20) - bh
@@ -71,6 +71,8 @@ func (a *App) layout() {
 	a.btnRect[1] = rectT{bx, by, bx + S(84), by + bh}
 	bx += S(84) + S(8)
 	a.btnRect[2] = rectT{bx, by, bx + S(118), by + bh}
+	bx += S(118) + S(8)
+	a.btnRect[3] = rectT{bx, by, bx + S(112), by + bh}
 
 	// 关闭询问弹层：居中面板 + 两个按钮
 	pw, ph := S(452), S(212)
@@ -86,15 +88,29 @@ func (a *App) layout() {
 	my := S(200) + S(96) + S(18)
 	a.proxyLine = rectT{pad, my + S(40), w - pad, my + S(62)}
 
-	// 代理检测弹层
-	ppw, pph := S(560), S(344)
+	// 代理配置面板：类型（三个选项） + IP / 端口 / 用户名 / 密码 四行输入
+	ppw, pph := S(620), S(420)
 	ppx := (a.w - ppw) / 2
 	ppy := a.capH + (a.h-a.capH-pph)/2
 	a.proxyPanel = rectT{ppx, ppy, ppx + ppw, ppy + pph}
-	a.proxyField = rectT{ppx + S(20), ppy + S(70), ppx + ppw - S(20), ppy + S(70) + S(38)}
+
+	pillW, pillH, pillGap := S(80), S(28), S(8)
+	px0 := ppx + S(88)
+	for i := int32(0); i < 3; i++ {
+		x := px0 + i*(pillW+pillGap)
+		a.proxyTypePills[i] = rectT{x, ppy + S(52), x + pillW, ppy + S(52) + pillH}
+	}
+
+	fx0 := ppx + S(88)
+	fx1 := ppx + ppw - S(20)
+	for i := int32(0); i < 4; i++ {
+		y := ppy + S(92) + i*S(40)
+		a.proxyFields[i] = rectT{fx0, y, fx1, y + S(30)}
+	}
+
 	btnY := ppy + pph - S(20) - S(36)
-	a.proxyScan = rectT{ppx + S(20), btnY, ppx + S(20) + S(168), btnY + S(36)}
-	a.proxyCancel = rectT{a.proxyScan.right + S(10), btnY, a.proxyScan.right + S(10) + S(94), btnY + S(36)}
+	a.proxyFill = rectT{ppx + S(20), btnY, ppx + S(20) + S(196), btnY + S(36)}
+	a.proxyCancel = rectT{a.proxyFill.right + S(10), btnY, a.proxyFill.right + S(10) + S(94), btnY + S(36)}
 	a.proxySave = rectT{ppx + ppw - S(20) - S(136), btnY, ppx + ppw - S(20), btnY + S(36)}
 	a.proxyX = rectT{ppx + ppw - S(32), ppy + S(8), ppx + ppw - S(8), ppy + S(32)}
 }
@@ -280,7 +296,7 @@ func (a *App) paint(hdc uintptr) {
 		case "busy":
 			color = colMuted
 		}
-		if a.hover == 6 {
+		if a.hover == 7 {
 			color = colAccent
 		}
 		clip := rectT{pad, a.proxyLine.top - S(2), w - pad, a.proxyLine.bottom + S(2)}
@@ -292,10 +308,12 @@ func (a *App) paint(hdc uintptr) {
 	a.text(mem, a.fLabel, colMuted, pad, ty, T("hist.title"))
 	headY := ty + S(22)
 	colIP := pad
-	colState := pad + S(178)
-	colDur := pad + S(310)
-	colWhen := pad + S(440)
+	colKind := pad + S(122)
+	colState := pad + S(196)
+	colDur := pad + S(334)
+	colWhen := pad + S(464)
 	a.text(mem, a.fLabel, colMuted, colIP, headY, T("hist.col_ip"))
+	a.text(mem, a.fLabel, colMuted, colKind, headY, T("hist.col_kind"))
 	a.text(mem, a.fLabel, colMuted, colState, headY, T("hist.col_state"))
 	a.text(mem, a.fLabel, colMuted, colDur, headY, T("hist.col_dur"))
 	a.text(mem, a.fLabel, colMuted, colWhen, headY, T("hist.col_when"))
@@ -311,7 +329,12 @@ func (a *App) paint(hdc uintptr) {
 		if row.Count > 1 {
 			state, color = Tf("hist.used", row.Count), colRed
 		}
+		kind, kcolor := T("kind.direct"), colDim
+		if row.Kind == kindProxy {
+			kind, kcolor = T("kind.proxy"), colAccent
+		}
 		a.text(mem, a.fRow, colFG, colIP, y, row.IP)
+		a.text(mem, a.fRow, kcolor, colKind, y, kind)
 		a.text(mem, a.fRow, color, colState, y, state)
 		a.text(mem, a.fRow, colFG, colDur, y, fmtDur(row.End-row.Start))
 		when := fmtTS(row.Start) + " → " + fmtTimeOnly(row.End)
@@ -319,7 +342,7 @@ func (a *App) paint(hdc uintptr) {
 	}
 
 	// ---- 按钮
-	labels := []string{T("btn.detect"), T("btn.copy"), T("btn.open")}
+	labels := []string{T("btn.detect"), T("btn.copy"), T("btn.open"), T("btn.proxy")}
 	for i, lab := range labels {
 		r := a.btnRect[i]
 		bg, fg := colLine, colFG
