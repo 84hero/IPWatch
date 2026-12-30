@@ -79,6 +79,7 @@ func (a *App) openProxy() {
 	a.proxyMsg = ""
 	a.proxyFocus = -1
 	a.sysProxy = systemProxySpec()
+	a.proxyShow = !a.hideProxy
 
 	// 面板每次都按配置回填（配置才是唯一事实，关掉不保存就等于放弃这次修改）
 	host, port, typ, user, pass := proxySpec()
@@ -122,6 +123,8 @@ func (a *App) proxyHoverAt(x, y int32) int {
 		}
 	}
 	switch {
+	case inRect(a.proxyShowHit, x, y):
+		return 12
 	case inRect(a.proxyFill, x, y):
 		return 1
 	case inRect(a.proxySave, x, y):
@@ -141,7 +144,16 @@ func (a *App) proxyClick(x, y int32) {
 	}
 	h := a.proxyHoverAt(x, y)
 	switch {
-	case h >= 8:
+	case h == 12:
+		// 显示开关：点一下就生效（不用等保存），主界面立刻跟着变
+		a.proxyShow = !a.proxyShow
+		a.hideProxy = !a.proxyShow
+		setProxyHidden(a.hideProxy)
+		if !a.hideProxy {
+			a.startProxyProbe()
+		}
+		a.invalidate()
+	case h >= 8 && h <= 11:
 		a.proxyFocus = h - 8
 		a.proxyMsg = ""
 		a.invalidate()
@@ -236,6 +248,9 @@ func (a *App) proxySaveAndCheck() {
 	a.proxyFocus = -1
 	a.proxyMsg = ""
 	a.proxyAddr = proxyAddr(host, port)
+	// 显示开关跟着这次的勾选一起落地
+	a.hideProxy = !a.proxyShow
+	setProxyHidden(a.hideProxy)
 	a.invalidate()
 
 	direct := ""
@@ -255,6 +270,9 @@ func (a *App) proxySaveAndCheck() {
 
 // startProxyProbe 按配置里的地址探测一次（启动时 / 点立即检测时顺手刷新）
 func (a *App) startProxyProbe() {
+	if a.hideProxy {
+		return // 勾了「不显示」就不探测，省得白跑网络
+	}
 	if a.proxyAddr == "" {
 		return
 	}
@@ -278,6 +296,9 @@ func (a *App) startProxyProbe() {
 
 // probeIfStale 代理结果超过一分钟就顺手刷一次
 func (a *App) probeIfStale() {
+	if a.hideProxy {
+		return
+	}
 	if a.proxyAddr == "" || a.proxyBusy {
 		return
 	}
@@ -406,6 +427,33 @@ func (a *App) paintProxy(hdc uintptr) {
 		}
 		lw := a.textW(hdc, a.fLabel, labels[i])
 		a.text(hdc, a.fLabel, fg, r.left+(r.right-r.left-lw)/2, r.top+S(7), labels[i])
+	}
+
+	// ---- 「在主界面显示」勾选（和类型同一行，靠右）
+	{
+		label := T("proxy.show")
+		lw := a.textW(hdc, a.fLabel, label)
+		boxW := a.proxyShowBox.right - a.proxyShowBox.left
+		bx := a.proxyPanel.right - S(20) - lw - S(8) - boxW
+		by := a.proxyShowBox.top
+		box := rectT{bx, by, bx + boxW, by + boxW}
+		bg := colCard
+		if a.proxyHover == 12 {
+			bg = colHover
+		}
+		fillRound(hdc, box, S(4), bg)
+		if a.proxyShow {
+			fillRound(hdc, box, S(4), colAccent)
+			cw := a.textW(hdc, a.fLabel, "✓")
+			a.text(hdc, a.fLabel, colAccentFG, bx+(boxW-cw)/2, by, "✓")
+		} else {
+			strokeRect(hdc, box, colLine, 1)
+		}
+		lcolor := colMuted
+		if a.proxyHover == 12 {
+			lcolor = colFG
+		}
+		a.text(hdc, a.fLabel, lcolor, bx+boxW+S(8), by+S(1), label)
 	}
 
 	// ---- 四个输入框

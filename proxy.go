@@ -71,6 +71,23 @@ func setProxySpec(host string, port int, typ, user, pass string) {
 	storeMu.Unlock()
 }
 
+// proxyHidden 主界面是否不显示代理状态（也不自动探测）
+func proxyHidden() bool {
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	return store != nil && store.ProxyHide
+}
+
+func setProxyHidden(v bool) {
+	storeMu.Lock()
+	if store != nil && store.ProxyHide != v {
+		store.ProxyHide = v
+		store.cfgDirty = true
+		saveStore(store)
+	}
+	storeMu.Unlock()
+}
+
 // normalizeProxyType 把用户在界面上选的类型收敛成 "auto" / "http" / "socks5"
 func normalizeProxyType(t string) string {
 	switch strings.ToLower(strings.TrimSpace(t)) {
@@ -501,34 +518,36 @@ func proxyPort(addr string) int {
 
 // ---------------------------------------------------------------- 显示文案
 
-// proxyLineText 主界面那一行：返回文字 + 颜色语义
+// proxyBadgeText 底部按钮区右侧那一小块（主界面代理状态的唯一显示位置）
 //
-//	addr 为空表示还没配置；color 语义："dim" 未配置 / "ok" 正常 / "warn" 与直连一致 / "err" 失败 / "busy" 检测中
-func proxyLineText(addr string, st *ProxyState, busy bool) (string, string) {
-	if addr == "" && st == nil {
-		return T("proxy.off"), "dim"
-	}
+// 这里只放一行短文案：地址、协议、出口，加上「生效 / 出口=直连 / 不可用」，
+// 详细的握手耗时、归属地留在「代理配置」面板里。
+// 返回值 color 语义："off" 未配置 / "ok" 生效 / "warn" 出口同直连 / "err" 不可用 / "busy" 检测中
+func proxyBadgeText(st *ProxyState, busy bool) (string, string) {
+	addr := ""
 	if st != nil {
 		addr = st.Addr
 	}
-	if busy {
-		return Tf("proxy.checking", addr), "busy"
+	if addr == "" {
+		h, p, _, _, _ := proxySpec()
+		if p > 0 {
+			addr = proxyAddr(h, p)
+		}
 	}
-	if st == nil {
-		return Tf("proxy.checking", addr), "busy"
+	if addr == "" {
+		return T("proxy.badge_off"), "off"
+	}
+	if busy || st == nil {
+		return Tf("proxy.badge_busy", addr), "busy"
 	}
 	if !st.OK {
-		reason := st.Err
-		if reason == "" {
-			reason = T("proxy.err_other")
-		}
-		return Tf("proxy.fail", st.Addr, reason), "err"
+		return Tf("proxy.badge_fail", st.Addr), "err"
 	}
-	head := Tf("proxy.ok", st.Addr, strings.ToUpper(st.Type), st.ExitIP)
+	head := Tf("proxy.badge_ok", st.Addr, strings.ToUpper(st.Type), st.ExitIP)
 	if st.Same {
-		return head + " · " + T("proxy.same"), "warn"
+		return head + " · " + T("proxy.badge_same"), "warn"
 	}
-	return head + " · " + T("proxy.diff"), "ok"
+	return head + " · " + T("proxy.badge_diff"), "ok"
 }
 
 // proxySummary 一行紧凑描述（CLI 用）

@@ -106,6 +106,7 @@ func main() {
 			return
 		}
 		setProxySpec(host, port, normalizeProxyType(typ), user, pass)
+		setProxyHidden(false) // 命令行配的代理默认显示在界面上
 		printProxyReport(probeProxy(host, port, typ, user, pass, detectIPv4().ip))
 	case "proxyscan":
 		cmdProxyScan()

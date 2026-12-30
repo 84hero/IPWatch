@@ -53,14 +53,15 @@ type App struct {
 	askX     rectT
 	askHover int // 0 无，1 收进托盘，2 退出，3 关闭弹层
 
-	// 代理配置面板（主界面一行 + 弹层）
-	proxy     *ProxyState
-	proxyBusy bool
-	proxyAddr string // 配置里的代理地址（缓存下来，绘制时不去抢 storeMu）
-	proxyLine rectT
-	proxyOpen bool
-	proxyMsg  string
-	sysProxy  string
+	// 代理配置面板（按钮区右侧一小块状态 + 弹层）
+	proxy      *ProxyState
+	proxyBusy  bool
+	proxyAddr  string // 配置里的代理地址（缓存下来，绘制时不去抢 storeMu）
+	proxyBadge rectT  // 按钮区右侧的代理状态区
+	hideProxy  bool   // 主界面不显示代理状态（缓存的配置值，绘制/命中都不去抢 storeMu）
+	proxyOpen  bool
+	proxyMsg   string
+	sysProxy   string
 
 	// 面板里的五个输入项
 	proxyType  string // auto / http / socks5
@@ -77,7 +78,10 @@ type App struct {
 	proxySave      rectT
 	proxyCancel    rectT
 	proxyX         rectT
-	proxyHover     int // 0 无，1 回填，2 保存，3 取消，4 关闭，5-7 类型，8-11 输入框
+	proxyShowBox   rectT // 「在主界面显示」的方框
+	proxyShowHit   rectT // 勾选行的点击热区
+	proxyShow      bool  // 勾选状态（保存时写进配置）
+	proxyHover     int   // 0 无，1 回填，2 保存，3 取消，4 关闭，5-7 类型，8-11 输入框，12 勾选
 
 	fIP, fBadge, fLabel, fVal, fBig, fBtn, fTitle, fRow, fCap uintptr
 

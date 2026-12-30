@@ -36,7 +36,7 @@ func (a *App) hitTest(x, y int32) int {
 	if inRect(a.boxRect, x, y) {
 		return 6
 	}
-	if inRect(a.proxyLine, x, y) {
+	if !a.hideProxy && inRect(a.proxyBadge, x, y) {
 		return 7
 	}
 	return -1
@@ -487,17 +487,20 @@ func runGUI() {
 	}
 
 	pSetTimer.Call(hwnd, 1, 1000, 0)
+	app.hideProxy = proxyHidden()
 	go func() {
 		time.Sleep(150 * time.Millisecond)
 		app.startCheck()
 	}()
-	// 配置过代理的话，启动时顺手探一次（只影响「代理检测」那一行）
+	// 配置过代理且没勾「不显示」的话，启动时顺手探一次（只影响状态那一小块）
 	if host, port, _, _, _ := proxySpec(); port > 0 {
 		app.proxyAddr = proxyAddr(host, port)
-		go func() {
-			time.Sleep(800 * time.Millisecond)
-			app.startProxyProbe()
-		}()
+		if !app.hideProxy {
+			go func() {
+				time.Sleep(800 * time.Millisecond)
+				app.startProxyProbe()
+			}()
+		}
 	}
 
 	var m msgT

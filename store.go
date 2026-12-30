@@ -76,6 +76,8 @@ type Config struct {
 	Theme string `json:"theme,omitempty"`
 	// Proxy 代理探测地址（只影响「代理检测」，不影响直连 IP 与历史记录）
 	Proxy *ProxyCfg `json:"proxy,omitempty"`
+	// ProxyHide 主界面不显示代理状态行（也不自动探测代理）
+	ProxyHide bool `json:"proxyHide,omitempty"`
 }
 
 // ProxyCfg 本地代理地址；host 缺省 127.0.0.1，type 缺省 auto（自动认 HTTP / SOCKS5）
@@ -124,6 +126,8 @@ type Store struct {
 	ProxyType string
 	ProxyUser string
 	ProxyPass string
+	// ProxyHide 主界面不显示代理状态（不画那一小块、也不自动探测）
+	ProxyHide bool
 
 	cfgDirty bool
 	geoDirty bool
@@ -191,6 +195,7 @@ func loadStore() *Store {
 			s.ProxyUser = cfg.Proxy.User
 			s.ProxyPass = cfg.Proxy.Pass
 		}
+		s.ProxyHide = cfg.ProxyHide
 	}
 
 	// 旧版本只有单个 ipwatch.json：读出来拆成三个文件，原文件留作备份
@@ -279,7 +284,8 @@ func saveStore(s *Store) {
 				User: s.ProxyUser, Pass: s.ProxyPass}
 		}
 		if writeJSON(cfgFile, Config{Schema: schemaVersion, Interval: s.Interval,
-			CloseAction: s.CloseAction, Lang: s.Lang, Theme: s.Theme, Proxy: pc}) {
+			CloseAction: s.CloseAction, Lang: s.Lang, Theme: s.Theme, Proxy: pc,
+			ProxyHide: s.ProxyHide}) {
 			s.cfgDirty = false
 		}
 	}

@@ -74,6 +74,9 @@ func (a *App) layout() {
 	bx += S(118) + S(8)
 	a.btnRect[3] = rectT{bx, by, bx + S(112), by + bh}
 
+	// 按钮区右侧那一小块放代理状态（不再占正文里的一行）
+	a.proxyBadge = rectT{a.btnRect[3].right + S(12), by, w - pad, by + bh}
+
 	// 关闭询问弹层：居中面板 + 两个按钮
 	pw, ph := S(452), S(212)
 	px := (a.w - pw) / 2
@@ -84,9 +87,7 @@ func (a *App) layout() {
 	a.askTray = rectT{a.askQuit.left - S(10) - qw, a.askQuit.top, a.askQuit.left - S(10), a.askQuit.bottom}
 	a.askX = rectT{px + pw - S(32), py + S(8), px + pw - S(8), py + S(32)}
 
-	// 主界面「代理」行：放在两行说明下面
-	my := S(200) + S(96) + S(18)
-	a.proxyLine = rectT{pad, my + S(40), w - pad, my + S(62)}
+	// 主界面「代理」状态已经挪到按钮区右侧（见 proxyBadge），正文区不再留空行
 
 	// 代理配置面板：类型（三个选项） + IP / 端口 / 用户名 / 密码 四行输入
 	ppw, pph := S(620), S(420)
@@ -113,6 +114,11 @@ func (a *App) layout() {
 	a.proxyCancel = rectT{a.proxyFill.right + S(10), btnY, a.proxyFill.right + S(10) + S(94), btnY + S(36)}
 	a.proxySave = rectT{ppx + ppw - S(20) - S(136), btnY, ppx + ppw - S(20), btnY + S(36)}
 	a.proxyX = rectT{ppx + ppw - S(32), ppy + S(8), ppx + ppw - S(8), ppy + S(32)}
+
+	// 「在主界面显示」勾选：放在类型这一行的右侧，方框位置按文字宽度在绘制时算
+	sz := S(16)
+	a.proxyShowBox = rectT{ppx + S(440), ppy + S(52) + (pillH-sz)/2, ppx + S(440) + sz, ppy + S(52) + (pillH-sz)/2 + sz}
+	a.proxyShowHit = rectT{ppx + S(392), ppy + S(46), ppx + ppw - S(20), ppy + S(88)}
 }
 
 func (a *App) paint(hdc uintptr) {
@@ -282,29 +288,10 @@ func (a *App) paint(hdc uintptr) {
 		a.text(mem, a.fLabel, colDim, pad, my+S(20), a.last.ErrDetail)
 	}
 
-	// ---- 代理行（点一下打开「代理检测」）
-	{
-		txt, kind := proxyLineText(a.proxyAddr, a.proxy, a.proxyBusy)
-		color := colDim
-		switch kind {
-		case "ok":
-			color = colGreen
-		case "warn":
-			color = colMuted
-		case "err":
-			color = colRed
-		case "busy":
-			color = colMuted
-		}
-		if a.hover == 7 {
-			color = colAccent
-		}
-		clip := rectT{pad, a.proxyLine.top - S(2), w - pad, a.proxyLine.bottom + S(2)}
-		a.textClip(mem, a.fLabel, color, clip, pad, a.proxyLine.top, clipRunes(txt, 110))
-	}
+	// ---- 代理状态挪到了按钮区右侧（见下面的 btn 循环之后），正文里不再占行
 
 	// ---- 历史表
-	ty := my + S(82)
+	ty := my + S(52)
 	a.text(mem, a.fLabel, colMuted, pad, ty, T("hist.title"))
 	headY := ty + S(22)
 	colIP := pad
@@ -361,6 +348,37 @@ func (a *App) paint(hdc uintptr) {
 		a.text(mem, a.fBtn, fg, r.left+(r.right-r.left-tw)/2, r.top+S(8), lab)
 	}
 
+	// ---- 代理状态（按钮区右侧，点一下打开代理配置）
+	if !a.hideProxy {
+		txt, kind := proxyBadgeText(a.proxy, a.proxyBusy)
+		color := colDim
+		switch kind {
+		case "ok":
+			color = colGreen
+		case "warn":
+			color = colMuted
+		case "err":
+			color = colRed
+		case "busy":
+			color = colMuted
+		}
+		if a.hover == 7 {
+			color = colAccent
+		}
+		// 放不下就从尾巴上砍（正常长度都能完整显示）
+		avail := a.proxyBadge.right - a.proxyBadge.left
+		if a.textW(mem, a.fLabel, txt) > avail {
+			r := []rune(txt)
+			for len(r) > 1 && a.textW(mem, a.fLabel, string(r)+"…") > avail {
+				r = r[:len(r)-1]
+			}
+			txt = string(r) + "…"
+		}
+		tw := a.textW(mem, a.fLabel, txt)
+		a.text(mem, a.fLabel, color, a.proxyBadge.right-tw,
+			a.proxyBadge.top+(a.proxyBadge.bottom-a.proxyBadge.top-S(18))/2, txt)
+	}
+
 	pSetViewportOrgEx.Call(mem, 0, 0, 0)
 	if a.askOpen {
 		a.paintAsk(mem)
@@ -374,6 +392,11 @@ func (a *App) paint(hdc uintptr) {
 // growRect 把矩形四周各撑开 d 像素
 func growRect(r rectT, d int32) rectT {
 	return rectT{r.left - d, r.top - d, r.right + d, r.bottom + d}
+}
+
+// shrinkRect 把矩形四周各收 d 像素
+func shrinkRect(r rectT, d int32) rectT {
+	return rectT{r.left + d, r.top + d, r.right - d, r.bottom - d}
 }
 
 // paintAsk 关闭询问弹层（坐标用整窗客户区坐标，含标题栏偏移）

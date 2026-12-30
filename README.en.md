@@ -68,9 +68,8 @@ xattr -dr com.apple.quarantine /Applications/IPWatch.app
 
 - Top row: the current IP and a badge — **brand new** (green, never seen before) or **seen before · #N** (red, with the previous session's start/end and duration underneath).
 - Three cards: current session duration, first check time, location / ISP.
-- A **proxy** line: "not set · click to configure" until you configure one; then `address · protocol · exit IP` plus whether that exit equals your direct address. Clicking the line opens the proxy panel.
 - **Recent sessions**: the last 7 sessions, each with **type** (direct / proxy), count, duration and start/end. An exit IP seen through a proxy shows up here too, marked "Proxy", so it never mixes with your direct records.
-- Four buttons bottom right: **Check now**, **Copy IP**, **Open data folder**, **Proxy**.
+- Four buttons bottom right: **Check now**, **Copy IP**, **Open data folder**, **Proxy**; right next to them sits a compact **proxy status** (`Proxy address protocol · exit IP · on`). Clicking it opens the proxy panel too.
 - Top right `− 15 +` changes the polling interval (3–3600 s); it applies immediately and is remembered across restarts.
 - Closing the window: the first time it asks "hide to tray / quit" and remembers the answer; afterwards ✕ just does that. "Ask again on close" in the tray menu resets it.
 - Tray icon (menu bar on macOS): left-click brings the window back; right-click for show, copy IP, open data folder, **Language**, **Theme**, ask again on close, quit.
@@ -95,7 +94,7 @@ Three files, one job each:
 | File | Contents | Can I delete it? |
 |---|---|---|
 | `history.json` | every session per IP (`ip` / start / end / checks / kind); proxy exits live separately in `proxySessions` | **Don't** — that's your history |
-| `config.json` | polling interval, close action, UI language, theme, proxy settings (type / IP / port / username / password) | Deleting resets to defaults (15 s, ask again, follow system, no proxy) |
+| `config.json` | polling interval, close action, UI language, theme, proxy settings (type / IP / port / username / password / whether to show it in the window) | Deleting resets to defaults (15 s, ask again, follow system, no proxy) |
 | `geo.json` | location cache (per IP + language) | Safe to delete, it just re-queries |
 
 Writes go to a `.tmp` file first and are then renamed, so a power cut loses at most the very last check. To back up, copy `history.json`.
@@ -142,9 +141,10 @@ Location and ISP come from `ip-api.com` in the UI language (a Chinese UI gets Ch
 
 Rebooting the modem changes your **direct** address, but if your browser runs through a proxy, sites see the proxy's exit IP — often a completely different address. That makes "did my new IP actually change anything?" hard to answer. The proxy check puts the two numbers side by side:
 
-1. Click **Proxy** at the bottom right of the window (or the **proxy** line above, or "Proxy settings…" in the tray menu);
+1. Click **Proxy** at the bottom right of the window (or the **proxy status** next to the buttons, or "Proxy settings…" in the tray menu);
 2. Fill in **type** (auto / HTTP / SOCKS5), **IP**, **port**, and the proxy's **username / password** if it needs one — or hit **Detect & fill**, which probes 7890 / 7891 / 7897 / 1080 / 10808 / 10809 / 8889 / 8080 and a few more, then fills the address in;
-3. The panel shows the protocol (resolved on the spot when type is auto), TCP handshake time, whether it works, the **exit IP** with its location, and the `direct → exit` pair.
+3. The panel shows the protocol (resolved on the spot when type is auto), TCP handshake time, whether it works, the **exit IP** with its location, and the `direct → exit` pair. **Save & check** keeps the panel open and refreshes the result in place;
+4. The **Show on main window** checkbox on the type row: untick it and the bottom-right status disappears and the proxy is no longer probed (the settings stay); tick it again later to bring it back.
 
 Only two outcomes matter:
 
@@ -156,7 +156,7 @@ Deliberate choices:
 - **Probe only, never re-route**: this check does not push the whole app through the proxy — the direct IP and the direct history keep working exactly as before;
 - **Proxy probes use overseas echo services only**: Clash / v2rayN / sing-box ship with rule mode on, so anything inside mainland China goes direct. Ask a domestic service (`ip.3322.net`, `ddns.oray.com`, …) for "my IP" through such a proxy and it answers with your **direct** IP; those sources outnumbered the tunneled ones, so the vote turned "proxy in effect" into "same as direct". The proxy path therefore only uses `api.ipify.org`, `ipv4.icanhazip.com`, `ipinfo.io/ip`, `ifconfig.me/ip` and `checkip.amazonaws.com`, so the request really goes through the tunnel;
 - **Proxy records kept apart**: the exit IP goes into `proxySessions` only, **never counted in "seen before"**, so your direct records are never polluted;
-- The settings live in the `proxy` field of `config.json` (`host` defaults to `127.0.0.1`) and come back on the next launch;
+- The settings live in the `proxy` field of `config.json` (`host` defaults to `127.0.0.1`) and come back on the next launch; "Show on main window" is stored as `proxyHide` in the same file.
 - **SOCKS5 (including username/password auth)** and **HTTP CONNECT (including Basic auth)** are both supported, handshake implemented in-tree, no third-party library;
 - The exit IP's location is looked up at `ip-api.com` directly first and retried through the proxy when the direct lookup fails.
 
